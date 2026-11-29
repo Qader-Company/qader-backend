@@ -587,6 +587,134 @@ class HiringRequestFlowTest extends TestCase
         $this->getJson($this->clientUrl("/{$id}"))->assertNotFound();
     }
 
+    public function test_client_cannot_mutate_an_item_through_another_owned_workspace(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('workspace-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $otherWorkspace = $this->secondWorkspaceForOwner();
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $base = "/api/v1/client/workspaces/{$otherWorkspace->id}/hiring-request-items/{$itemId}";
+
+        $this->postJson($base.'/hold', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/cancel', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/decision', ['decision' => 'proceed'])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+            'hold_reason' => null,
+            'cancellation_reason' => null,
+            'client_decision' => null,
+        ]);
+    }
+
+    public function test_talent_cannot_read_or_answer_another_talents_offer(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('talent-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $otherUser = User::query()->create([
+            'first_name' => 'Other', 'last_name' => 'Talent',
+            'email' => 'other-hiring-talent@example.test', 'password' => 'Password123!',
+            'type' => PortalTypeEnum::TALENT, 'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        Talent::query()->create([
+            'user_id' => $otherUser->id,
+            'professional_field_id' => $this->talent->professional_field_id,
+            'job_title_id' => $this->talent->job_title_id,
+        ]);
+        Sanctum::actingAs($otherUser, ['access', 'talent']);
+        $base = "/api/v1/talent/hiring-offers/{$itemId}";
+
+        $this->getJson($base)->assertNotFound();
+        $this->postJson($base.'/accept')->assertNotFound();
+        $this->postJson($base.'/reject')->assertNotFound();
+        $this->postJson($base.'/counter', [
+            'salary_amount' => 6500,
+            'currency_id' => $this->currency->id,
+            'work_type' => 'full_time',
+            'work_mode' => 'remote',
+            'work_start_day' => 'sunday',
+            'work_end_day' => 'thursday',
+            'work_hours' => 8,
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'talent_id' => $this->talent->id,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+        ]);
+        $this->assertDatabaseHas('hiring_offers', [
+            'request_item_id' => $itemId,
+            'status' => 'pending',
+            'proposed_by' => 'client',
+        ]);
+        $this->assertSame(1, HiringOffer::query()->where('request_item_id', $itemId)->count());
+    }
+
+    public function test_client_cannot_read_or_answer_an_interview_through_another_workspace(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('interview-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")->assertOk();
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $interviewId = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
+            'starts_at' => now()->addDay()->toIso8601String(),
+        ])->assertOk()->json('data.id');
+
+        $otherWorkspace = $this->secondWorkspaceForOwner();
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $base = "/api/v1/client/workspaces/{$otherWorkspace->id}/hiring-interviews/{$interviewId}";
+
+        $this->getJson($base)->assertNotFound();
+        $this->postJson($base.'/accept-schedule')->assertNotFound();
+        $this->postJson($base.'/request-schedule-change', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/apologize', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_interviews', [
+            'id' => $interviewId,
+            'client_response' => 'pending',
+            'client_response_reason' => null,
+        ]);
+    }
+
+    public function test_admin_cannot_mutate_an_item_assigned_to_another_admin(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $responsible = $this->adminUser('responsible-boundary-admin@example.test');
+        $otherAdmin = $this->adminUser('other-boundary-admin@example.test');
+        Sanctum::actingAs($responsible->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($otherAdmin->user, ['access', 'admin']);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/hold", [
+            'reason' => 'Not my assigned request.',
+        ])->assertNotFound();
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/cancel", [
+            'reason' => 'Not my assigned request.',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+            'hold_reason' => null,
+            'cancellation_reason' => null,
+        ]);
+    }
+
     private function draftBody(): array
     {
         return ['items' => [[
@@ -631,6 +759,34 @@ class HiringRequestFlowTest extends TestCase
             'workspace_id' => $this->workspace->id,
             'talent_id' => $this->talent->id,
         ], ['added_by_member_id' => $this->member->id]);
+    }
+
+    private function secondWorkspaceForOwner(): Workspace
+    {
+        $workspace = Workspace::query()->create([
+            'owner_client_id' => $this->owner->client->id,
+            'name' => 'Other Owned Workspace',
+            'description' => 'Used to verify nested resource boundaries.',
+            'is_company' => false,
+            'country_id' => $this->workspace->country_id,
+            'size_band' => '1-10',
+        ]);
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $workspace->id,
+            'client_id' => $this->owner->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $workspace->id,
+            'key' => 'owner',
+            'name_en' => 'Owner',
+            'name_ar' => 'المالك',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+
+        return $workspace;
     }
 
     private function clientUser(string $email): User

@@ -4,6 +4,7 @@ use App\Facades\ApiResponse;
 use App\Http\Middleware\CheckApiKey;
 use App\Http\Middleware\CheckScopedPermission;
 use App\Http\Middleware\CheckScopedRole;
+use App\Http\Middleware\EnsureActiveApiUser;
 use App\Http\Middleware\RejectBrowserApiRequests;
 use App\Http\Middleware\RememberUserLocale;
 use App\Http\Middleware\SetLocale;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(append: [
             RejectBrowserApiRequests::class,
+            EnsureActiveApiUser::class,
         ]);
 
         $middleware->alias([

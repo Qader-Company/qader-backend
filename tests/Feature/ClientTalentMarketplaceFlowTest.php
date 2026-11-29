@@ -285,6 +285,31 @@ class ClientTalentMarketplaceFlowTest extends TestCase
         $this->getJson($this->marketplaceUrl('/'.$talent->id.'/expert-opinion'))->assertNotFound();
     }
 
+    public function test_workspace_member_without_marketplace_permission_is_forbidden(): void
+    {
+        $talent = $this->talent('permission-protected@example.test', true, true);
+        $memberUser = $this->clientUser('member-without-marketplace@example.test');
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $this->workspace->id,
+            'client_id' => $memberUser->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $this->workspace->id,
+            'key' => 'viewer',
+            'name_en' => 'Viewer',
+            'name_ar' => 'مشاهد',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+        Sanctum::actingAs($memberUser, ['access', 'client']);
+
+        $this->getJson($this->marketplaceUrl())
+            ->assertForbidden()
+            ->assertJsonMissing(['talent_code' => $talent->talent_code]);
+    }
+
     private function talent(string $email, bool $accepted, bool $active): Talent
     {
         $user = User::query()->create([
