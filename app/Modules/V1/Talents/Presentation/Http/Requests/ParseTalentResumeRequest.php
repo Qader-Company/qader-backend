@@ -2,6 +2,7 @@
 
 namespace App\Modules\V1\Talents\Presentation\Http\Requests;
 
+use App\Support\Validation\SecureUploadedFile;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ParseTalentResumeRequest extends FormRequest
@@ -14,7 +15,7 @@ class ParseTalentResumeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cv' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+            'cv' => ['required', 'file', 'mimes:pdf,doc,docx', SecureUploadedFile::resumeDocument(), 'max:10240'],
         ];
     }
 

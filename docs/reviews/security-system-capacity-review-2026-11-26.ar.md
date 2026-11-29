@@ -14,7 +14,7 @@
 2. PHPUnit أصبح معزولًا على SQLite داخل خدمة Docker مستقلة ومحميًا بـSafety Guard.
 3. أوامر الصيانة وOTP الثابت محصوران في `local/testing`، وملفات Compose تفرض `production/testing` و`APP_DEBUG=false` بدل الاعتماد على ملف `.env` وحده.
 
-بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. الأولوية التالية هي توسيع المصفوفة إلى جميع عمليات التعديل الحساسة، ثم معالجة SVG ورسائل 404 وسياسة السجلات، ثم الاختبارات الديناميكية والأداء.
+بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. أغلقت أيضًا مخاطر SVG وMIME spoofing الأساسية في الرفع. الأولوية التالية هي رسائل 404 وسياسة السجلات وإعدادات HTTP الأمنية، ثم الاختبارات الديناميكية والأداء.
 
 ## 2. صورة المعمارية الحالية
 
@@ -147,17 +147,27 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات أصبح الإجمالي **109 اختبارات و665 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع الآمن أصبح الإجمالي **119 اختبارًا و683 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
-### SEC-05 — Medium — SVG عام مرفوع من Admin يمكن عرضه من نفس Origin
+### SEC-05 — مغلق — SVG عام وMIME spoofing في الملفات المرفوعة
 
 طلبات Marketing Partner تسمح بـSVG، والملف يحفظ على Public disk ويعرض من `/storage/*`.
 
 الأثر: SVG غير المنظف قد يحتوي محتوى نشطًا. خطورته تعتمد على طريقة عرضه في المتصفح والـFrontend، لكنه سطح XSS غير ضروري.
 
-المعالجة المطلوبة: منع SVG أوتنظيفه بمكتبة موثوقة، ويفضل تحويله إلى PNG/WebP، مع `Content-Disposition` وCSP مناسبة عند الحاجة.
+المعالجة المنفذة:
+
+1. أزيل SVG من قواعد إنشاء وتحديث Marketing Partners ومن Media Collection نفسها.
+2. أضيفت قاعدة مشتركة `SecureUploadedFile` تتحقق من المحتوى الفعلي وتوقيع الملف، وليس الاسم أوMIME المرسل فقط.
+3. عممت القاعدة على صور Admin وWorkspace وMarketing، وعلى CV في Onboarding وResume Parser وJob Submissions، وعلى صور المشاريع والبطاقة الضريبية.
+4. تتحقق الصور النقطية عبر `getimagesize` مع تطابق الامتداد وMIME الفعلي.
+5. تتحقق PDF وDOC من Magic Bytes، وتتحقق DOCX من بنية ZIP ووجود `[Content_Types].xml` و`word/document.xml`.
+6. ثبتت مجموعة الاختبار أن القواعد السابقة كانت تقبل SVG باسم `.png` ومحتوى تنفيذيًا باسم `.pdf`، وأن القاعدة الجديدة ترفض الحالتين وتقبل PDF وDOCX صالحين.
+7. أضيف `X-Content-Type-Options: nosniff` إلى Public Storage fallback، واختبارات تمنع Path Traversal أوخدمة ملف من Private disk عبر `/storage`.
+
+المتبقي المتقدم: فحص malware فعلي عند توفر خدمة أوClamAV، وFuzzing لملفات تالفة وضخمة على بيئة مخصصة.
 
 ### SEC-06 — Low/Medium — رسائل 404 تكشف أسماء Models والمعرفات
 
@@ -229,7 +239,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 نتيجة التحقق:
 
 - الاختبارات المستهدفة المتعلقة بالحدود: **37 اختبارًا و290 assertions**.
-- الحزمة كاملة: **109 اختبارات و665 assertions**.
+- الحزمة كاملة: **119 اختبارًا و683 assertions**.
 
 الحالة: هذه تغطية أولى عالية الخطورة وليست إغلاقًا كاملًا لمصفوفة BOLA؛ ما زالت عمليات Mutation والموارد المتداخلة المذكورة في القسم التالي بحاجة إلى تغطية منهجية.
 
@@ -278,6 +288,8 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 - إعادة استخدام Job Submission idempotency key بمحتوى مختلف.
 
 ### P1 — Uploads وIntegrations
+
+الحالة: اكتملت الحماية الأساسية المحلية للأنواع والأحجام والتوقيعات وعزل التخزين كما هو موضح في `SEC-05`. ما يلي يظل مطلوبًا للتكاملات والفحص المتقدم:
 
 - MIME spoofing وملفات كبيرة وZIP bombs ووثائق تالفة.
 - SVG active content.
@@ -360,11 +372,11 @@ FILESYSTEM_DISK=public
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 95 اختبارًا بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 119 اختبارًا بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
-4. التالي: تنفيذ Authorization Matrix على Local ثم Testing.
-5. معالجة SVG وتسريب رسائل 404 وسياسة سجلات API key.
+4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
+5. مكتمل: معالجة SVG وMIME spoofing وعزل ملفات Private. التالي: تسريب رسائل 404 وسياسة سجلات API key وSecurity Headers.
 6. فحص إعدادات الدومين بصورة سلبية، ثم ZAP محدود.
 7. Load Test تدريجي بعد معرفة حدود الاستضافة والحصول على موافقة.
 
@@ -373,5 +385,5 @@ FILESYSTEM_DISK=public
 - لم يتم فحص الدومين خارجيًا أوتشغيل Scanner عليه.
 - لم يتم تنفيذ Load/Stress Test.
 - لم يتم استرجاع قاعدة Docker المحلية؛ الاسترجاع يحتاج موافقة، ويفضل أولًا إلى قاعدة جديدة للتحقق ثم الاستبدال.
-- لم تنفذ بعد مصفوفة BOLA/Authorization الكاملة ولا فحص Uploads الديناميكي.
+- لم تنفذ بعد مصفوفة BOLA/Authorization الشاملة لكل Endpoint، ولا Malware scanning أوUpload fuzzing خارجي.
 

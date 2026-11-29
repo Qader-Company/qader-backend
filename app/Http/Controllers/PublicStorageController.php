@@ -23,6 +23,7 @@ class PublicStorageController extends Controller
 
         return $disk->response($path, null, [
             'Cache-Control' => 'public, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 }

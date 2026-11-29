@@ -117,7 +117,7 @@ class TalentResumeParserTest extends TestCase
         ];
 
         $response = $this->post('/api/v1/talent/onboarding/resume/parse', [
-            'cv' => UploadedFile::fake()->create('ahmed-cv.pdf', 100, 'application/pdf'),
+            'cv' => $this->validPdf('ahmed-cv.pdf'),
         ], ['Accept' => 'application/json', 'Accept-Language' => 'en']);
 
         $response->assertOk()
@@ -158,7 +158,7 @@ class TalentResumeParserTest extends TestCase
         $this->gateway->exception = new ResumeParsingFailedException('Unable to parse resume.');
 
         $this->post('/api/v1/talent/onboarding/resume/parse', [
-            'cv' => UploadedFile::fake()->create('resume.pdf', 100, 'application/pdf'),
+            'cv' => $this->validPdf(),
         ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('cv');
@@ -172,7 +172,7 @@ class TalentResumeParserTest extends TestCase
         $this->gateway->unavailableException = new ResumeParserUnavailableException('Resume parser unavailable.');
 
         $this->post('/api/v1/talent/onboarding/resume/parse', [
-            'cv' => UploadedFile::fake()->create('resume.docx', 100, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+            'cv' => $this->validPdf(),
         ], ['Accept' => 'application/json'])
             ->assertStatus(503)
             ->assertJsonPath('success', false)
@@ -187,7 +187,7 @@ class TalentResumeParserTest extends TestCase
         Sanctum::actingAs($this->user, ['access', 'client']);
 
         $this->post('/api/v1/talent/onboarding/resume/parse', [
-            'cv' => UploadedFile::fake()->create('resume.pdf', 100, 'application/pdf'),
+            'cv' => $this->validPdf(),
         ], ['Accept' => 'application/json'])->assertForbidden();
     }
 
@@ -195,13 +195,21 @@ class TalentResumeParserTest extends TestCase
     {
         foreach (range(1, 3) as $attempt) {
             $this->post('/api/v1/talent/onboarding/resume/parse', [
-                'cv' => UploadedFile::fake()->create("resume-{$attempt}.pdf", 100, 'application/pdf'),
+                'cv' => $this->validPdf("resume-{$attempt}.pdf"),
             ], ['Accept' => 'application/json'])->assertOk();
         }
 
         $this->post('/api/v1/talent/onboarding/resume/parse', [
-            'cv' => UploadedFile::fake()->create('resume-4.pdf', 100, 'application/pdf'),
+            'cv' => $this->validPdf('resume-4.pdf'),
         ], ['Accept' => 'application/json'])->assertTooManyRequests();
+    }
+
+    private function validPdf(string $name = 'resume.pdf'): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            $name,
+            "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF",
+        );
     }
 }
 

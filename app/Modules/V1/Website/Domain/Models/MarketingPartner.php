@@ -26,6 +26,6 @@ class MarketingPartner extends Model implements HasMedia
         $this->addMediaCollection('logo')
             ->singleFile()
             ->useDisk('public')
-            ->acceptsMimeTypes(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']);
+            ->acceptsMimeTypes(['image/png', 'image/jpeg', 'image/webp']);
     }
 }

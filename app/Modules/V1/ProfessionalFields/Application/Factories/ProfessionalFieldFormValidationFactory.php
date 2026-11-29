@@ -12,6 +12,7 @@ use App\Modules\V1\Talents\Domain\ValueObjects\ReligionEnum;
 use App\Modules\V1\Talents\Domain\ValueObjects\SeniorityLevelEnum;
 use App\Modules\V1\Talents\Domain\ValueObjects\WorkModeEnum;
 use App\Modules\V1\Talents\Domain\ValueObjects\WorkTypeEnum;
+use App\Support\Validation\SecureUploadedFile;
 use Illuminate\Validation\Rule;
 
 class ProfessionalFieldFormValidationFactory implements ApplicationFormValidationFactoryInterface
@@ -40,6 +41,7 @@ class ProfessionalFieldFormValidationFactory implements ApplicationFormValidatio
             $professionalFieldId,
             $step,
         );
+
         return $this->applyFieldPolicy(
             rules: $rules,
             step: $step,
@@ -142,6 +144,7 @@ class ProfessionalFieldFormValidationFactory implements ApplicationFormValidatio
                 'nullable',
                 'file',
                 'mimes:pdf,doc,docx',
+                SecureUploadedFile::resumeDocument(),
                 'max:10240',
             ],
         ];
@@ -283,6 +286,7 @@ class ProfessionalFieldFormValidationFactory implements ApplicationFormValidatio
             $prefix.'projects.*.images.*' => [
                 'file',
                 'mimes:jpg,jpeg,png',
+                SecureUploadedFile::rasterImage(),
                 'max:5120',
             ],
             $prefix.'projects.*.removed_image_ids' => [

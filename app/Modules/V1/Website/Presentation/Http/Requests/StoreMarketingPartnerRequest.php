@@ -2,6 +2,7 @@
 
 namespace App\Modules\V1\Website\Presentation\Http\Requests;
 
+use App\Support\Validation\SecureUploadedFile;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreMarketingPartnerRequest extends FormRequest
@@ -10,7 +11,7 @@ class StoreMarketingPartnerRequest extends FormRequest
     {
         return [
             'name' => ['nullable', 'string', 'max:255'],
-            'logo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:5120'],
+            'logo' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', SecureUploadedFile::rasterImage(), 'max:5120'],
             'url' => ['nullable', 'url:http,https', 'max:2048'],
             'display_order' => ['sometimes', 'integer', 'min:0', 'max:65535'],
             'is_active' => ['sometimes', 'boolean'],
