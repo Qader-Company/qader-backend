@@ -80,6 +80,8 @@ Do not run `docker compose down -v` unless deleting the local database and volum
 | Talent | `talent@qader.test` | `Password123!` |
 | Client | `client@qader.test` | `Password123!` |
 | Admin | `admin@qader.test` | `Password123!` |
+| Super Admin | `super.admin@qader.com` | `password` |
+
 
 Create or update the platform super admin and generate an API key:
 
