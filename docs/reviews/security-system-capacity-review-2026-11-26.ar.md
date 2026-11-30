@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية أصبح الإجمالي **123 اختبارًا و709 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key أصبح الإجمالي **127 اختبارًا و721 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -186,7 +186,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 
 المتبقي الاختياري: إضافة Correlation ID موحد للـResponse والـLog لتسهيل تتبع الحوادث.
 
-### SEC-07 — Medium — مفتاح API عام يستخدم كحاجز أمني واسع ويسجل كل الطلبات
+### SEC-07 — معالجة تشغيلية مكتملة — سجل استخدام مفتاح API
 
 `CheckApiKey` يسجل كل وصول صحيح في قاعدة البيانات مع IP وFull URL.
 
@@ -196,12 +196,19 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 - جدول Access Events قد ينمو بسرعة ويضغط MySQL.
 - `fullUrl()` قد يسجل Query Parameters حساسة مستقبلًا.
 
-المعالجة المطلوبة:
+المعالجة المنفذة:
+
+1. توقف السجل عن حفظ `fullUrl()`؛ يحفظ الآن HTTP method والمسار فقط دون Host أوQuery Parameters أوقيمة API Key.
+2. أصبح التسجيل قابلًا للتعطيل عبر `API_KEY_ACCESS_LOG_ENABLED` دون تعطيل التحقق من المفتاح نفسه.
+3. أضيف Retention قابل للضبط عبر `API_KEY_ACCESS_LOG_RETENTION_DAYS` وقيمته الافتراضية 30 يومًا.
+4. أضيف تنظيف يومي مجدول عند 03:00 يحذف السجلات القديمة على دفعات، مع Index على `created_at` لتقليل كلفة التنظيف.
+5. تغطي الاختبارات عدم تسرب Query secrets أوالمفتاح، وعدم تسجيل الطلبات غير الصحيحة، وتعطيل التسجيل، والحذف الانتقائي حسب مدة الاحتفاظ.
+
+المتبقي المعماري عند تجهيز بيئة الإنتاج النهائية:
 
 1. اعتبار مفتاح التطبيق Identifier/Quota key فقط، وليس بديلًا للمصادقة والصلاحيات.
-2. عدم استخدامه لحماية Maintenance.
-3. وضع Retention/Aggregation للسجلات وعدم تسجيل قيم حساسة.
-4. فصل مفاتيح Website/Mobile/Operations مع إمكانية التدوير والإبطال.
+2. فصل مفاتيح Website/Mobile/Operations مع إمكانية التدوير والإبطال.
+3. نقل التحليلات بعيدة المدى إلى Aggregation أومنصة Logs خارجية إذا ظهرت حاجة فعلية لها.
 
 ### SEC-08 — مكتمل في ملفات النشر — تثبيت البيئة ووضع Debug
 

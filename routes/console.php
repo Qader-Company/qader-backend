@@ -6,6 +6,7 @@ use App\Modules\V1\Notifications\Application\Services\NotificationReminderServic
 use App\Modules\V1\Payments\Application\Services\ReconcilePendingPaymentsService;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
 use App\Modules\V1\Trash\Application\Services\TrashService;
+use App\Support\Security\ApiKeyAccessEventPruner;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -42,4 +43,9 @@ Schedule::call(fn () => app(TrashService::class)->removeExpired())
 Schedule::call(fn () => app(ReconcilePendingPaymentsService::class)->run())
     ->name('payments:reconcile')
     ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(ApiKeyAccessEventPruner::class)->prune())
+    ->name('api-key-access-events:prune')
+    ->dailyAt('03:00')
     ->withoutOverlapping();
