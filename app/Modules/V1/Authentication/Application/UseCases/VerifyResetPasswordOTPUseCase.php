@@ -22,10 +22,6 @@ class VerifyResetPasswordOTPUseCase
             'type' => $type,
         ]);
 
-        if (! $user) {
-            throw new BadRequestHttpException(__('auth.user_not_found'));
-        }
-
         $isOTPValid = $this->otpService->validate(
             $data['email'],
             $data['otp'],
@@ -33,7 +29,7 @@ class VerifyResetPasswordOTPUseCase
             $type
         );
 
-        if (! $isOTPValid) {
+        if (! $user || ! $isOTPValid) {
             throw new BadRequestHttpException(__('auth.invalid_otp'));
         }
 

@@ -44,6 +44,36 @@ class EnvironmentSafetyTest extends TestCase
         ));
     }
 
+    public function test_otp_is_scoped_by_purpose_and_cannot_be_used_after_expiry(): void
+    {
+        config()->set('sanctum.OTP_TTL', 1);
+        $service = app(OtpService::class);
+        $email = 'otp-purpose-expiry@example.test';
+
+        $code = $service->generate(
+            $email,
+            OtpPurposeEnum::EMAIL_VERIFICATION,
+            PortalTypeEnum::TALENT,
+        );
+
+        $this->assertFalse($service->validate(
+            $email,
+            $code,
+            OtpPurposeEnum::PASSWORD_RESET,
+            PortalTypeEnum::TALENT,
+        ));
+
+        $this->travel(2)->minutes();
+
+        $this->assertFalse($service->validate(
+            $email,
+            $code,
+            OtpPurposeEnum::EMAIL_VERIFICATION,
+            PortalTypeEnum::TALENT,
+        ));
+        $this->assertDatabaseCount('otps', 0);
+    }
+
     public function test_maintenance_route_is_still_protected_by_the_api_key_in_testing(): void
     {
         $this->postJson('/api/maintenance/optimize-clear')

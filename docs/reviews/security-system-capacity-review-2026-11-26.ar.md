@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key أصبح الإجمالي **127 اختبارًا و721 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة أصبح الإجمالي **135 اختبارًا و756 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -282,17 +282,18 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 النتيجة:
 
 - `FAIL`: صفر.
-- `PASS`: 59 قاعدة.
-- `WARN`: 9 قواعد على 8 روابط عامة فقط.
+- الفحص الأول: `PASS` عددها 59 و`WARN` عددها 9.
+- بعد المعالجة وإعادة الفحص: `PASS` عددها 62 و`WARN` عددها 6 على 8 روابط عامة فقط.
 - التحويل من HTTP إلى HTTPS يعمل بتحويل واحد `301` دون Loop.
 - TLS صالح، وCORS يسمح فقط بـ`qadereg.com` و`qader-frontend.vercel.app`، والكوكيز تحمل `Secure`.
 
-التحذيرات التي تحتاج إجراء:
+المعالجات التي تحققت في إعادة الفحص:
 
-1. لا يظهر HSTS لأن البيئة الحالية `testing` والكود يضيفه في `production` فقط.
-2. Apache/PHP يكشف `X-Powered-By: PHP/8.3.22`؛ يعالج تشغيليًا بتعطيل `expose_php`.
-3. إصدار PHP على الخادم `8.3.22` صنفه ZAP كإصدار له تحديثات أمنية لاحقة؛ يجب ترقيته إلى أحدث إصدار 8.3 متاح في cPanel.
-4. صفحة الترحيب لا ترسل CSP؛ يمكن إضافة Policy مناسبة بعد التأكد من موارد الصفحة المستخدمة.
+1. أصبح HSTS موجودًا على استجابات HTTPS واجتاز قاعدة ZAP.
+2. أضيفت CSP واجتازت قاعدة غياب CSP.
+3. عطل `expose_php` واختفى `X-Powered-By` وإصدار PHP من الاستجابات.
+4. رقي الخادم إلى PHP 8.4، واجتاز فحص إصدار التقنية المعروف بثغرات.
+5. فعل امتداد `fileinfo` لإصدار PHP الجديد بعد أن ظهر تعطله في خدمة الصور وMedia Library، وعادت الصور إلى `200 image/png`.
 
 تحذيرات مقبولة أوغير مؤثرة حاليًا:
 
@@ -300,6 +301,22 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 - Cache directives وNon-Storable Content على صفحة الترحيب العامة ليست تسريبًا أمنيًا.
 - Session Management detection مجرد اكتشاف لوجود كوكيز.
 - COEP غير مطلوب حاليًا للـAPI، وقد يؤدي تفعيله دون حاجة إلى كسر موارد خارجية.
+- `style-src 'unsafe-inline'` مقصور حاليًا على CSS الثابت داخل صفحة الترحيب؛ لا يسمح Inline JavaScript، ويمكن استبداله لاحقًا بـNonce أوملف CSS خارجي إذا أصبح إغلاق التحذيرات المنخفضة مطلوبًا.
+
+### SEC-12 — معالجة أولية مكتملة — Authentication token lifecycle وOTP
+
+المعالجة والاختبارات المنفذة:
+
+1. ثبت أن تدوير Refresh Token يبطل Access وRefresh السابقين، وأن التوكن الجديد وحده يظل صالحًا.
+2. ثبت أن Logout يبطل عائلة التوكن الحالية كاملة، وليس Access Token فقط.
+3. ثبت أن Reset Password يبطل كل الجلسات السابقة وReset Token نفسه بعد الاستخدام.
+4. غطيت OTP بحسب Portal والغرض، ومنعت Replay، واختبرت انتهاء الصلاحية وحذف الرمز المنتهي.
+5. وحدت رد Reset Password Verification للبريد غير الموجود وOTP الخاطئ لمنع كشف وجود البريد.
+6. ثبت أن Login يعيد نفس Status والرسالة للحساب غير الموجود أوغير النشط أوكلمة المرور الخاطئة.
+
+النتيجة المستهدفة: 8 اختبارات و32 assertion، والحزمة كاملة 135 اختبارًا و756 assertions.
+
+المتبقي المتقدم: قياس فروق زمن الاستجابة ضد Enumeration، واختبارات Concurrency فعلية لتدوير Refresh Token على MySQL، لأن SQLite داخل الاختبارات لا يحاكي Locks وتزامن الاتصالات بدقة.
 
 ## 4. نقاط جيدة موجودة بالفعل
 
@@ -330,6 +347,8 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 النتيجة الصحيحة دائمًا: 404 أو403 بدون تسريب بيانات، وعدم تنفيذ أي Mutation.
 
 ### P0 — Authentication
+
+الحالة: غطيت دورة حياة التوكن وOTP الأساسية في `SEC-12`. المتبقي اختبارات التزامن وقياس Timing وBrute-force على بيئة مخصصة.
 
 - OTP replay/brute force/expiry وربط الغرض والبوابة والبريد.
 - Refresh token reuse بعد rotation.
@@ -430,7 +449,7 @@ FILESYSTEM_DISK=public
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 123 اختبارًا بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 135 اختبارًا و756 assertions بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
