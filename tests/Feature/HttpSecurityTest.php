@@ -57,7 +57,26 @@ class HttpSecurityTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+            ->assertHeader('Content-Security-Policy')
             ->assertHeaderMissing('Strict-Transport-Security');
+    }
+
+    public function test_https_responses_include_hsts(): void
+    {
+        $this->getJson('https://localhost/api/v1/missing-security-test-route')
+            ->assertNotFound()
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    public function test_welcome_page_assets_are_allowed_by_the_content_security_policy(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('storage/images/qader-logo.png', false)
+            ->assertHeader(
+                'Content-Security-Policy',
+                "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'",
+            );
     }
 
     public function test_approved_origins_receive_cors_headers_for_preflight_requests(): void
