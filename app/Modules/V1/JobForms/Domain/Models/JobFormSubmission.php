@@ -16,7 +16,7 @@ class JobFormSubmission extends Model implements HasMedia
 {
     use HasTrashLifecycle, InteractsWithMedia;
 
-    protected $fillable = ['form_version_id', 'applicant_name', 'email', 'phone_country_code', 'phone_number', 'status', 'idempotency_key', 'consent_at', 'submitted_at', 'converted_talent_id', 'converted_by_admin_id', 'converted_at'];
+    protected $fillable = ['form_version_id', 'applicant_name', 'email', 'phone_country_code', 'phone_number', 'status', 'idempotency_key', 'request_fingerprint', 'consent_at', 'submitted_at', 'converted_talent_id', 'converted_by_admin_id', 'converted_at'];
 
     protected function casts(): array
     {

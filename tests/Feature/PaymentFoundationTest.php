@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\Countries\Domain\Models\Country;
+use App\Modules\V1\Payments\Application\Data\PaymentWebhookData;
 use App\Modules\V1\Payments\Application\Services\CreatePaymentCheckoutService;
 use App\Modules\V1\Payments\Application\Services\PaidServiceAccessService;
 use App\Modules\V1\Payments\Application\Services\ProcessPaymentWebhookService;
@@ -13,6 +14,7 @@ use App\Modules\V1\Payments\Domain\Models\PaymentWebhookEvent;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaymentAttemptStatusEnum;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaymentStatusEnum;
+use App\Modules\V1\Payments\Domain\ValueObjects\PaymentWebhookStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use App\Modules\V1\Talents\Domain\Models\Talent;
@@ -62,6 +64,30 @@ class PaymentFoundationTest extends TestCase
         $this->assertDatabaseCount('payment_attempts', 2);
     }
 
+    public function test_paid_payment_is_reused_without_creating_another_attempt(): void
+    {
+        [$user, $application] = $this->acceptedTalentApplication();
+        $service = app(CreatePaymentCheckoutService::class);
+        $first = $service->forTalent($user, $application);
+
+        $first['attempt']->update([
+            'attempt_status' => PaymentAttemptStatusEnum::PAID,
+            'completed_at' => now(),
+        ]);
+        $first['payment']->update([
+            'status' => PaymentStatusEnum::PAID,
+            'paid_at' => now(),
+        ]);
+
+        $second = $service->forTalent($user, $application);
+
+        $this->assertSame($first['payment']->id, $second['payment']->id);
+        $this->assertNull($second['attempt']);
+        $this->assertNull($second['session']);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('payment_attempts', 1);
+    }
+
     public function test_signed_webhook_marks_payment_paid_and_duplicate_is_ignored(): void
     {
         [$user, $application] = $this->acceptedTalentApplication();
@@ -105,6 +131,39 @@ class PaymentFoundationTest extends TestCase
         $this->assertNotNull($payment->fresh()->paid_at);
         $this->assertDatabaseCount('payment_webhook_events', 1);
         $this->assertSame('processed', PaymentWebhookEvent::query()->firstOrFail()->processing_status->value);
+    }
+
+    public function test_late_failed_webhook_cannot_reverse_a_paid_payment(): void
+    {
+        [$payment, $attempt] = $this->processingPaymentAttempt();
+        $processor = app(ProcessPaymentWebhookService::class);
+
+        $paidEvent = $this->webhookEvent($attempt, 'evt-paid');
+        $processor->process($paidEvent, $this->webhookData('evt-paid', PaymentAttemptStatusEnum::PAID));
+
+        $failedEvent = $this->webhookEvent($attempt, 'evt-failed');
+        $processor->process($failedEvent, $this->webhookData('evt-failed', PaymentAttemptStatusEnum::FAILED));
+
+        $this->assertSame(PaymentStatusEnum::PAID, $payment->fresh()->status);
+        $this->assertSame(PaymentAttemptStatusEnum::PAID, $attempt->fresh()->attempt_status);
+        $this->assertNotNull($payment->fresh()->paid_at);
+        $this->assertSame(PaymentWebhookStatusEnum::PROCESSED, $failedEvent->fresh()->processing_status);
+    }
+
+    public function test_late_paid_webhook_can_recover_a_previously_failed_attempt(): void
+    {
+        [$payment, $attempt] = $this->processingPaymentAttempt();
+        $processor = app(ProcessPaymentWebhookService::class);
+
+        $failedEvent = $this->webhookEvent($attempt, 'evt-failed-first');
+        $processor->process($failedEvent, $this->webhookData('evt-failed-first', PaymentAttemptStatusEnum::FAILED));
+
+        $paidEvent = $this->webhookEvent($attempt, 'evt-paid-late');
+        $processor->process($paidEvent, $this->webhookData('evt-paid-late', PaymentAttemptStatusEnum::PAID));
+
+        $this->assertSame(PaymentStatusEnum::PAID, $payment->fresh()->status);
+        $this->assertSame(PaymentAttemptStatusEnum::PAID, $attempt->fresh()->attempt_status);
+        $this->assertNotNull($payment->fresh()->paid_at);
     }
 
     public function test_client_purchase_is_shared_by_all_workspaces_of_the_same_owner(): void
@@ -187,5 +246,54 @@ class PaymentFoundationTest extends TestCase
         ]);
 
         return [$user, $application];
+    }
+
+    /** @return array{Payment, PaymentAttempt} */
+    private function processingPaymentAttempt(): array
+    {
+        [$user, $application] = $this->acceptedTalentApplication();
+        $payment = Payment::query()->create([
+            'reference' => (string) Str::uuid(),
+            'purchase_key' => hash('sha256', (string) Str::uuid()),
+            'payer_user_id' => $user->id,
+            'talent_id' => $application->talent_id,
+            'talent_application_id' => $application->id,
+            'service' => PaidServiceEnum::PROFILE_EXPERT_REVIEW,
+            'amount' => '10.0000',
+            'currency' => 'USD',
+            'status' => PaymentStatusEnum::PROCESSING,
+        ]);
+        $attempt = PaymentAttempt::query()->create([
+            'payment_id' => $payment->id,
+            'gateway_request_id' => (string) Str::uuid(),
+            'provider' => 'fake',
+            'provider_reference' => 'reference-'.Str::lower(Str::random(10)),
+            'attempt_status' => PaymentAttemptStatusEnum::PROCESSING,
+        ]);
+
+        return [$payment, $attempt];
+    }
+
+    private function webhookEvent(PaymentAttempt $attempt, string $eventId): PaymentWebhookEvent
+    {
+        return PaymentWebhookEvent::query()->create([
+            'payment_attempt_id' => $attempt->id,
+            'event_id' => $eventId,
+            'event_type' => 'payment.updated',
+            'payload' => ['event_id' => $eventId],
+            'processing_status' => PaymentWebhookStatusEnum::RECEIVED,
+        ]);
+    }
+
+    private function webhookData(string $eventId, PaymentAttemptStatusEnum $status): PaymentWebhookData
+    {
+        return new PaymentWebhookData(
+            eventId: $eventId,
+            eventType: 'payment.updated',
+            status: $status,
+            amountMinor: 1000,
+            currency: 'USD',
+            payload: ['event_id' => $eventId],
+        );
     }
 }

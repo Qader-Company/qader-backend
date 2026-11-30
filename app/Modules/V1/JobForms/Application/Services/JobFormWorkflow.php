@@ -78,10 +78,13 @@ class JobFormWorkflow
     public function submit(JobPosting $posting, array $data): JobFormSubmission
     {
         return DB::transaction(function () use ($posting, $data): JobFormSubmission {
+            $fingerprint = $this->submissionFingerprint($posting, $data);
             $existing = JobFormSubmission::withTrashed()->with('version')->where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {
                 throw_if(
-                    $existing->version->job_posting_id !== $posting->id || $existing->email !== Str::lower($data['email']),
+                    $existing->version->job_posting_id !== $posting->id
+                        || $existing->email !== Str::lower($data['email'])
+                        || ($existing->request_fingerprint !== null && ! hash_equals($existing->request_fingerprint, $fingerprint)),
                     ConflictHttpException::class,
                     __('job_forms.idempotency_conflict'),
                 );
@@ -89,7 +92,7 @@ class JobFormWorkflow
                 return $existing;
             }
             $version = $posting->versions()->where('status', JobFormVersionStatusEnum::PUBLISHED->value)->with('fields')->latest('version_number')->lockForUpdate()->firstOrFail();
-            $submission = $version->submissions()->create(['applicant_name' => $data['applicant_name'], 'email' => Str::lower($data['email']), 'phone_country_code' => $data['phone_country_code'], 'phone_number' => $data['phone_number'], 'idempotency_key' => $data['idempotency_key'], 'consent_at' => now(), 'submitted_at' => now()]);
+            $submission = $version->submissions()->create(['applicant_name' => $data['applicant_name'], 'email' => Str::lower($data['email']), 'phone_country_code' => $data['phone_country_code'], 'phone_number' => $data['phone_number'], 'idempotency_key' => $data['idempotency_key'], 'request_fingerprint' => $fingerprint, 'consent_at' => now(), 'submitted_at' => now()]);
             foreach ($version->fields as $field) {
                 $key = $field->key->value;
                 $submission->answers()->create(['professional_form_field_id' => $field->id, 'value' => ['answer' => data_get($data, 'answers.'.$key)]]);
@@ -171,6 +174,34 @@ class JobFormWorkflow
     private function uniqueSlug(string $title): string
     {
         return (Str::slug($title) ?: 'job').'-'.Str::lower(Str::random(8));
+    }
+
+    private function submissionFingerprint(JobPosting $posting, array $data): string
+    {
+        $payload = [
+            'job_posting_id' => $posting->id,
+            'applicant_name' => trim($data['applicant_name']),
+            'email' => Str::lower(trim($data['email'])),
+            'phone_country_code' => trim($data['phone_country_code']),
+            'phone_number' => trim($data['phone_number']),
+            'answers' => $this->canonicalize($data['answers'] ?? []),
+            'cv_sha256' => hash_file('sha256', $data['cv']->getRealPath()),
+        ];
+
+        return hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    private function canonicalize(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(fn (mixed $item): mixed => $this->canonicalize($item), $value);
     }
 
     private function relations(): array

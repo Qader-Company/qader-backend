@@ -245,6 +245,19 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.offer.start_date', now()->addDays(30)->toDateString())
             ->json('data.offer');
         $this->assertNotNull($acceptedOffer['responded_at']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/reject", [
+            'reason' => 'A terminal response must not be replaced.',
+        ])->assertConflict();
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
+            'salary_amount' => 7000,
+            'currency_id' => $this->currency->id,
+            'work_type' => 'full_time',
+            'work_mode' => 'remote',
+            'work_start_day' => 'sunday',
+            'work_end_day' => 'thursday',
+            'work_hours' => 8,
+        ])->assertConflict();
+        $this->assertSame(1, HiringOffer::query()->where('request_item_id', $itemId)->count());
 
         Sanctum::actingAs($admin->user, ['access', 'admin']);
         $interview = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
@@ -254,6 +267,8 @@ class HiringRequestFlowTest extends TestCase
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->postJson("/api/v1/talent/hiring-interviews/{$interview['id']}/accept-schedule")
             ->assertOk()->assertJsonPath('data.talent_response.status', 'accepted');
+        $this->postJson("/api/v1/talent/hiring-interviews/{$interview['id']}/accept-schedule")
+            ->assertConflict();
 
         Sanctum::actingAs($this->owner, ['access', 'client']);
         $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-interviews/{$interview['id']}/accept-schedule")
