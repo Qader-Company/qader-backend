@@ -275,6 +275,32 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 
 المتبقي التشغيلي: التأكد بعد النشر من مسح Config Cache، ومن أن Reverse Proxy يمرر HTTPS بصورة صحيحة، ثم فحص Headers من الدومين الفعلي.
 
+### SEC-11 — فحص خارجي منفذ — OWASP ZAP Baseline
+
+نفذ فحص سلبي محدود على `https://test.api.qadereg.com` بعد تفعيل HTTPS redirect وضبط CORS والكوكيز الآمنة. استخدم ZAP Baseline مع Spider لمدة دقيقة واحدة فقط، دون Active Scan أوهجمات أوضغط.
+
+النتيجة:
+
+- `FAIL`: صفر.
+- `PASS`: 59 قاعدة.
+- `WARN`: 9 قواعد على 8 روابط عامة فقط.
+- التحويل من HTTP إلى HTTPS يعمل بتحويل واحد `301` دون Loop.
+- TLS صالح، وCORS يسمح فقط بـ`qadereg.com` و`qader-frontend.vercel.app`، والكوكيز تحمل `Secure`.
+
+التحذيرات التي تحتاج إجراء:
+
+1. لا يظهر HSTS لأن البيئة الحالية `testing` والكود يضيفه في `production` فقط.
+2. Apache/PHP يكشف `X-Powered-By: PHP/8.3.22`؛ يعالج تشغيليًا بتعطيل `expose_php`.
+3. إصدار PHP على الخادم `8.3.22` صنفه ZAP كإصدار له تحديثات أمنية لاحقة؛ يجب ترقيته إلى أحدث إصدار 8.3 متاح في cPanel.
+4. صفحة الترحيب لا ترسل CSP؛ يمكن إضافة Policy مناسبة بعد التأكد من موارد الصفحة المستخدمة.
+
+تحذيرات مقبولة أوغير مؤثرة حاليًا:
+
+- `XSRF-TOKEN` دون HttpOnly متوقع لأن تطبيقات الويب تحتاج قراءته؛ Session cookie نفسها تحمل HttpOnly وSecure.
+- Cache directives وNon-Storable Content على صفحة الترحيب العامة ليست تسريبًا أمنيًا.
+- Session Management detection مجرد اكتشاف لوجود كوكيز.
+- COEP غير مطلوب حاليًا للـAPI، وقد يؤدي تفعيله دون حاجة إلى كسر موارد خارجية.
+
 ## 4. نقاط جيدة موجودة بالفعل
 
 - فصل Portal abilities داخل Sanctum.
@@ -409,12 +435,12 @@ FILESYSTEM_DISK=public
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
 5. مكتمل: معالجة SVG وMIME spoofing وعزل ملفات Private وتسريب 404 وSecurity Headers وCORS. التالي: سياسة سجلات API key.
-6. فحص إعدادات الدومين بصورة سلبية، ثم ZAP محدود.
+6. مكتمل: فحص إعدادات الدومين بصورة سلبية وتشغيل ZAP Baseline محدود دون أي `FAIL`.
 7. Load Test تدريجي بعد معرفة حدود الاستضافة والحصول على موافقة.
 
 ## 9. ما لم يتم بعد
 
-- لم يتم فحص الدومين خارجيًا أوتشغيل Scanner عليه.
+- لم ينفذ Active Scan هجومي؛ المنفذ حتى الآن ZAP Baseline سلبي فقط، وهو المقصود لهذه البيئة المؤقتة.
 - لم يتم تنفيذ Load/Stress Test.
 - لم يتم استرجاع قاعدة Docker المحلية؛ الاسترجاع يحتاج موافقة، ويفضل أولًا إلى قاعدة جديدة للتحقق ثم الاستبدال.
 - لم تنفذ بعد مصفوفة BOLA/Authorization الشاملة لكل Endpoint، ولا Malware scanning أوUpload fuzzing خارجي.
