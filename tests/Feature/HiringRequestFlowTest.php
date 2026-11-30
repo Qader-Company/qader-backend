@@ -14,8 +14,10 @@ use App\Modules\V1\HiringRequests\Application\Services\HiringOfferExpirationServ
 use App\Modules\V1\HiringRequests\Domain\Models\HiringInterview;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringOffer;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequest;
+use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestStatusEnum;
+use App\Modules\V1\Industries\Domain\Models\Industry;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\ProfessionalFields\Domain\Models\ProfessionalField;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
@@ -61,6 +63,11 @@ class HiringRequestFlowTest extends TestCase
             'is_active' => true,
             'en' => ['name' => 'Software'], 'ar' => ['name' => 'برمجيات'],
         ]);
+        $industry = Industry::query()->create([
+            'slug' => 'technology',
+            'is_active' => true,
+            'en' => ['name' => 'Technology'], 'ar' => ['name' => 'التقنية'],
+        ]);
         $jobTitle = JobTitle::query()->create(['name' => 'Backend Developer', 'is_active' => true]);
         $this->currency = Currency::query()->create([
             'code' => 'USD', 'symbol' => '$', 'is_active' => true,
@@ -88,7 +95,9 @@ class HiringRequestFlowTest extends TestCase
             'is_company' => true,
             'country_id' => $country->id,
             'size_band' => '11-50',
+            'website_url' => 'https://hiring-workspace.example.test',
         ]);
+        $this->workspace->industries()->attach($industry);
         $this->member = WorkspaceMember::query()->create([
             'workspace_id' => $this->workspace->id,
             'client_id' => $this->owner->client->id,
@@ -135,6 +144,7 @@ class HiringRequestFlowTest extends TestCase
         $submitted = $this->postJson($this->clientUrl(), $this->draftBody())
             ->assertCreated()
             ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.progress', 0)
             ->assertJsonPath('data.items.0.offer.notice_period_days', 30)
             ->assertJsonPath('data.items.0.offer.work_hours', 8)
             ->assertJsonPath('data.items.0.contract_configuration.name', 'Managed Contract')
@@ -153,6 +163,23 @@ class HiringRequestFlowTest extends TestCase
             'hiring_request_id' => $submitted['id'],
             'action' => 'submitted',
         ]);
+    }
+
+    public function test_client_hiring_request_list_returns_progress_out_of_one_hundred(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $request = HiringRequest::query()->with('items')->findOrFail($requestId);
+        $firstItem = $request->items->firstOrFail();
+        $firstItem->update(['status' => HiringRequestItemStatusEnum::COMPLETED]);
+
+        $this->getJson($this->clientUrl())
+            ->assertOk()
+            ->assertJsonPath('data.requests.0.items_count', 1)
+            ->assertJsonPath('data.requests.0.progress', 100);
+
+        $this->getJson($this->clientUrl("/{$requestId}"))
+            ->assertOk()
+            ->assertJsonPath('data.progress', 100);
     }
 
     public function test_same_talent_cannot_be_submitted_twice_while_request_is_active(): void
@@ -193,6 +220,14 @@ class HiringRequestFlowTest extends TestCase
         $this->assertSame(HiringRequestItemStatusEnum::OFFER, $request->items->first()->status);
         $this->assertNotNull($offer->sent_at);
         $this->assertTrue($offer->sent_at->copy()->addHours(48)->equalTo($offer->response_due_at));
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->getJson("/api/v1/talent/hiring-offers/{$request->items->first()->id}")
+            ->assertOk()
+            ->assertJsonPath('data.company.industries.0.name', 'Technology')
+            ->assertJsonPath('data.company.location', 'Egypt')
+            ->assertJsonPath('data.company.website_url', 'https://hiring-workspace.example.test')
+            ->assertJsonPath('data.remaining_no_response_chances', 2);
     }
 
     public function test_s06_offer_interview_and_client_decision_reaches_accepted(): void
@@ -204,8 +239,12 @@ class HiringRequestFlowTest extends TestCase
         $itemId = $started['items'][0]['id'];
 
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
-        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")
-            ->assertOk()->assertJsonPath('data.status', 'interview');
+        $acceptedOffer = $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'interview')
+            ->assertJsonPath('data.offer.start_date', now()->addDays(30)->toDateString())
+            ->json('data.offer');
+        $this->assertNotNull($acceptedOffer['responded_at']);
 
         Sanctum::actingAs($admin->user, ['access', 'admin']);
         $interview = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
@@ -244,6 +283,56 @@ class HiringRequestFlowTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_responsible_admin_can_accept_a_talent_counter_offer(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('accept-counter-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/offers/accept-counter")
+            ->assertConflict();
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $counterOfferId = $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
+            'salary_amount' => 7000,
+            'currency_id' => $this->currency->id,
+            'work_type' => 'full_time',
+            'work_mode' => 'remote',
+            'work_start_day' => 'sunday',
+            'work_end_day' => 'thursday',
+            'work_hours' => 8,
+        ])->assertOk()
+            ->assertJsonPath('data.offer.proposed_by', 'talent')
+            ->assertJsonPath('data.offer.status', 'pending')
+            ->json('data.offer.id');
+
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $adminItem = $this->getJson("/api/v1/admin/hiring-requests/{$requestId}")
+            ->assertOk()
+            ->json('data.items.0');
+        $this->assertContains('accept_counter_offer', $adminItem['available_actions']);
+        $this->assertContains('send_offer', $adminItem['available_actions']);
+
+        $accepted = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/offers/accept-counter")
+            ->assertOk()
+            ->assertJsonPath('message', 'Counter offer accepted successfully.')
+            ->assertJsonPath('data.status', 'interview')
+            ->assertJsonPath('data.offer.id', $counterOfferId)
+            ->assertJsonPath('data.offer.status', 'accepted')
+            ->json('data');
+
+        $this->assertContains('schedule_interview', $accepted['available_actions']);
+        $this->assertNotContains('accept_counter_offer', $accepted['available_actions']);
+
+        $this->assertDatabaseHas('hiring_request_events', [
+            'request_item_id' => $itemId,
+            'actor_user_id' => $admin->user_id,
+            'action' => 'counter_offer_accepted',
+        ]);
+    }
+
     public function test_two_expired_offers_disable_talent_without_closing_item(): void
     {
         $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
@@ -274,7 +363,7 @@ class HiringRequestFlowTest extends TestCase
         $this->postJson("/api/v1/talent/hiring-interviews/{$interviewId}/apologize", [
             'reason' => 'I cannot attend the confirmed time.',
         ])->assertOk()
-            ->assertJsonPath('data.status', 'awaiting_reschedule')
+            ->assertJsonPath('data.status', 'cancelled')
             ->assertJsonPath('data.meeting_url', null);
 
         $this->assertDatabaseHas('hiring_request_items', [
@@ -373,15 +462,60 @@ class HiringRequestFlowTest extends TestCase
         $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")->assertOk();
 
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
-        $this->getJson('/api/v1/talent/hiring-offers/options')
+        $options = $this->getJson('/api/v1/talent/hiring-offers/options')
             ->assertOk()
             ->assertJsonFragment(['value' => 'offer'])
-            ->assertJsonFragment(['value' => 'pending']);
+            ->assertJsonFragment(['value' => 'pending'])
+            ->assertJsonPath('data.sort_options.0.value', 'newest')
+            ->assertJsonPath('data.sort_options.1.value', 'oldest')
+            ->json('data');
+
+        $this->assertSame(
+            ['offer', 'interview', 'accepted', 'on_hold', 'rejected', 'cancelled', 'completed'],
+            array_column($options['item_statuses'], 'value'),
+        );
+        $this->assertSame(
+            ['pending', 'accepted', 'rejected', 'expired'],
+            array_column($options['offer_statuses'], 'value'),
+        );
 
         $this->getJson('/api/v1/talent/hiring-offers?status[]=offer&offer_status[]=pending&search=Hiring')
             ->assertOk()
             ->assertJsonPath('data.meta.total', 1)
             ->assertJsonPath('data.items.0.company.name', 'Hiring Workspace');
+    }
+
+    public function test_talent_can_sort_hiring_offers_from_oldest_or_newest(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('sort-offers-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")->assertOk();
+
+        $oldestItem = HiringRequestItem::query()->where('hiring_request_id', $requestId)->firstOrFail();
+        $oldestItem->forceFill(['created_at' => now()->subDay()])->saveQuietly();
+
+        $newestRequest = HiringRequest::query()->findOrFail($requestId)
+            ->replicate(['reference', 'created_at', 'updated_at']);
+        $newestRequest->save();
+        $newestItem = $oldestItem->replicate(['reference', 'created_at', 'updated_at']);
+        $newestItem->hiring_request_id = $newestRequest->id;
+        $newestItem->save();
+        $newestOffer = $oldestItem->latestOffer->replicate(['created_at', 'updated_at']);
+        $newestOffer->request_item_id = $newestItem->id;
+        $newestOffer->save();
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+
+        $this->getJson('/api/v1/talent/hiring-offers?sort=oldest')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.id', $oldestItem->id)
+            ->assertJsonPath('data.items.1.id', $newestItem->id);
+
+        $this->getJson('/api/v1/talent/hiring-offers?sort=newest')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.id', $newestItem->id)
+            ->assertJsonPath('data.items.1.id', $oldestItem->id);
     }
 
     public function test_offer_salary_must_be_inside_talent_range(): void
@@ -453,6 +587,134 @@ class HiringRequestFlowTest extends TestCase
         $this->getJson($this->clientUrl("/{$id}"))->assertNotFound();
     }
 
+    public function test_client_cannot_mutate_an_item_through_another_owned_workspace(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('workspace-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $otherWorkspace = $this->secondWorkspaceForOwner();
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $base = "/api/v1/client/workspaces/{$otherWorkspace->id}/hiring-request-items/{$itemId}";
+
+        $this->postJson($base.'/hold', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/cancel', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/decision', ['decision' => 'proceed'])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+            'hold_reason' => null,
+            'cancellation_reason' => null,
+            'client_decision' => null,
+        ]);
+    }
+
+    public function test_talent_cannot_read_or_answer_another_talents_offer(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('talent-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $otherUser = User::query()->create([
+            'first_name' => 'Other', 'last_name' => 'Talent',
+            'email' => 'other-hiring-talent@example.test', 'password' => 'Password123!',
+            'type' => PortalTypeEnum::TALENT, 'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        Talent::query()->create([
+            'user_id' => $otherUser->id,
+            'professional_field_id' => $this->talent->professional_field_id,
+            'job_title_id' => $this->talent->job_title_id,
+        ]);
+        Sanctum::actingAs($otherUser, ['access', 'talent']);
+        $base = "/api/v1/talent/hiring-offers/{$itemId}";
+
+        $this->getJson($base)->assertNotFound();
+        $this->postJson($base.'/accept')->assertNotFound();
+        $this->postJson($base.'/reject')->assertNotFound();
+        $this->postJson($base.'/counter', [
+            'salary_amount' => 6500,
+            'currency_id' => $this->currency->id,
+            'work_type' => 'full_time',
+            'work_mode' => 'remote',
+            'work_start_day' => 'sunday',
+            'work_end_day' => 'thursday',
+            'work_hours' => 8,
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'talent_id' => $this->talent->id,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+        ]);
+        $this->assertDatabaseHas('hiring_offers', [
+            'request_item_id' => $itemId,
+            'status' => 'pending',
+            'proposed_by' => 'client',
+        ]);
+        $this->assertSame(1, HiringOffer::query()->where('request_item_id', $itemId)->count());
+    }
+
+    public function test_client_cannot_read_or_answer_an_interview_through_another_workspace(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('interview-boundary-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")->assertOk();
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $interviewId = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
+            'starts_at' => now()->addDay()->toIso8601String(),
+        ])->assertOk()->json('data.id');
+
+        $otherWorkspace = $this->secondWorkspaceForOwner();
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $base = "/api/v1/client/workspaces/{$otherWorkspace->id}/hiring-interviews/{$interviewId}";
+
+        $this->getJson($base)->assertNotFound();
+        $this->postJson($base.'/accept-schedule')->assertNotFound();
+        $this->postJson($base.'/request-schedule-change', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+        $this->postJson($base.'/apologize', ['reason' => 'Cross-workspace attempt.'])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_interviews', [
+            'id' => $interviewId,
+            'client_response' => 'pending',
+            'client_response_reason' => null,
+        ]);
+    }
+
+    public function test_admin_cannot_mutate_an_item_assigned_to_another_admin(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $responsible = $this->adminUser('responsible-boundary-admin@example.test');
+        $otherAdmin = $this->adminUser('other-boundary-admin@example.test');
+        Sanctum::actingAs($responsible->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($otherAdmin->user, ['access', 'admin']);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/hold", [
+            'reason' => 'Not my assigned request.',
+        ])->assertNotFound();
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/cancel", [
+            'reason' => 'Not my assigned request.',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => HiringRequestItemStatusEnum::OFFER->value,
+            'hold_reason' => null,
+            'cancellation_reason' => null,
+        ]);
+    }
+
     private function draftBody(): array
     {
         return ['items' => [[
@@ -497,6 +759,34 @@ class HiringRequestFlowTest extends TestCase
             'workspace_id' => $this->workspace->id,
             'talent_id' => $this->talent->id,
         ], ['added_by_member_id' => $this->member->id]);
+    }
+
+    private function secondWorkspaceForOwner(): Workspace
+    {
+        $workspace = Workspace::query()->create([
+            'owner_client_id' => $this->owner->client->id,
+            'name' => 'Other Owned Workspace',
+            'description' => 'Used to verify nested resource boundaries.',
+            'is_company' => false,
+            'country_id' => $this->workspace->country_id,
+            'size_band' => '1-10',
+        ]);
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $workspace->id,
+            'client_id' => $this->owner->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $workspace->id,
+            'key' => 'owner',
+            'name_en' => 'Owner',
+            'name_ar' => 'المالك',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+
+        return $workspace;
     }
 
     private function clientUser(string $email): User

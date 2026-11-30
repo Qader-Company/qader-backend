@@ -63,6 +63,10 @@ return [
         'newest' => 'Newest',
         'oldest' => 'Oldest',
     ],
+    'hiring_offer_sort_options' => [
+        'newest' => 'Newest',
+        'oldest' => 'Oldest',
+    ],
     'evaluation_tip_priorities' => [
         'low' => 'Low',
         'medium' => 'Medium',
@@ -107,7 +111,7 @@ return [
     'hiring_contract_types' => ['managed' => 'Managed', 'one_time' => 'One-Time Commission'],
     'hiring_offer_statuses' => ['pending' => 'Pending', 'accepted' => 'Accepted', 'rejected' => 'Rejected', 'countered' => 'Countered', 'expired' => 'Expired'],
     'hiring_offer_parties' => ['client' => 'Client', 'talent' => 'Talent'],
-    'hiring_interview_statuses' => ['awaiting_responses' => 'Awaiting Responses', 'awaiting_admin_confirmation' => 'Awaiting Admin Confirmation', 'awaiting_reschedule' => 'Awaiting Reschedule', 'confirmed' => 'Confirmed', 'in_progress' => 'In Progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'],
+    'hiring_interview_statuses' => ['awaiting_scheduling' => 'Awaiting Scheduling', 'awaiting_responses' => 'Awaiting Responses', 'awaiting_admin_confirmation' => 'Awaiting Admin Confirmation', 'awaiting_reschedule' => 'Awaiting Reschedule', 'confirmed' => 'Confirmed', 'in_progress' => 'In Progress', 'completed' => 'Completed', 'cancelled' => 'Cancelled'],
     'hiring_interview_responses' => ['pending' => 'Pending', 'accepted' => 'Accepted', 'change_requested' => 'Change Requested', 'apologized' => 'Apologized'],
     'hiring_decisions' => ['proceed' => 'Proceed', 'reject' => 'Reject'],
     'work_days' => ['sunday' => 'Sunday', 'monday' => 'Monday', 'tuesday' => 'Tuesday', 'wednesday' => 'Wednesday', 'thursday' => 'Thursday', 'friday' => 'Friday', 'saturday' => 'Saturday'],
@@ -125,4 +129,5 @@ return [
     'client_list_sorts' => ['newest' => 'Newest', 'oldest' => 'Oldest', 'name_asc' => 'Name (A-Z)', 'name_desc' => 'Name (Z-A)'],
     'workspace_statuses' => ['active' => 'Active', 'inactive' => 'Inactive'],
     'workspace_social_platforms' => ['linkedin' => 'LinkedIn', 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'youtube' => 'YouTube', 'tiktok' => 'TikTok', 'snapchat' => 'Snapchat', 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'reddit' => 'Reddit', 'telegram' => 'Telegram', 'whatsapp' => 'WhatsApp', 'discord' => 'Discord', 'github' => 'GitHub', 'gitlab' => 'GitLab', 'behance' => 'Behance', 'dribbble' => 'Dribbble', 'medium' => 'Medium', 'stack_overflow' => 'Stack Overflow', 'twitch' => 'Twitch', 'other' => 'Other'],
+    'dashboard_periods' => ['day' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'],
 ];

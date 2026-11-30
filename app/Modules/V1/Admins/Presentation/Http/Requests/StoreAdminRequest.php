@@ -2,8 +2,9 @@
 
 namespace App\Modules\V1\Admins\Presentation\Http\Requests;
 
-use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminRoleEnum;
+use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Support\Validation\SecureUploadedFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -38,6 +39,7 @@ class StoreAdminRequest extends FormRequest
                 'nullable',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
+                SecureUploadedFile::rasterImage(),
                 'max:2048',
             ],
             'phone_country_code' => ['required', 'string', 'max:5'],

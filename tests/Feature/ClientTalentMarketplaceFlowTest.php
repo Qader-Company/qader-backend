@@ -9,10 +9,14 @@ use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
+use App\Modules\V1\Payments\Domain\Models\Payment;
+use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
+use App\Modules\V1\Payments\Domain\ValueObjects\PaymentStatusEnum;
 use App\Modules\V1\ProfessionalFields\Domain\Models\ProfessionalField;
 use App\Modules\V1\Skills\Domain\Models\Skill;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentBlacklistEntry;
+use App\Modules\V1\TalentApplications\Domain\Models\TalentEvaluation;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Talents\Domain\ValueObjects\SeniorityLevelEnum;
@@ -21,6 +25,7 @@ use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -130,11 +135,71 @@ class ClientTalentMarketplaceFlowTest extends TestCase
         $details = $this->getJson($this->marketplaceUrl('/'.$accepted->id));
         $details->assertOk()
             ->assertJsonPath('data.id', $accepted->id)
-            ->assertJsonPath('data.expert_opinion', null)
+            ->assertJsonPath('data.expert_opinion_is_available', false)
+            ->assertJsonMissingPath('data.expert_opinion')
             ->assertJsonMissingPath('data.email')
             ->assertJsonMissingPath('data.first_name')
             ->assertJsonMissingPath('data.phone_number')
             ->assertJsonMissingPath('data.cv');
+    }
+
+    public function test_client_can_open_an_available_expert_opinion_after_payment(): void
+    {
+        $talent = $this->talent('expert-opinion@example.test', true, true);
+        $application = TalentApplication::query()
+            ->where('talent_id', $talent->id)
+            ->firstOrFail();
+        $adminUser = User::query()->create([
+            'first_name' => 'Expert',
+            'last_name' => 'Reviewer',
+            'email' => 'expert-reviewer@example.test',
+            'password' => 'Password123!',
+            'type' => PortalTypeEnum::ADMIN,
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        $admin = Admin::query()->create(['user_id' => $adminUser->id]);
+        TalentEvaluation::query()->create([
+            'application_id' => $application->id,
+            'evaluator_admin_id' => $admin->id,
+            'technical_skills_rating' => 4,
+            'communication_skills_rating' => 5,
+            'problem_solving_rating' => 4,
+            'soft_skills_rating' => 5,
+            'hr_report' => 'Strong leadership and collaboration.',
+            'technical_report' => 'Advanced technical proficiency.',
+            'psychology_report' => 'Adaptable and calm under pressure.',
+        ]);
+
+        $this->getJson($this->marketplaceUrl('/'.$talent->id))
+            ->assertOk()
+            ->assertJsonPath('data.expert_opinion_is_available', false);
+
+        Payment::query()->create([
+            'reference' => (string) Str::uuid(),
+            'purchase_key' => hash('sha256', 'expert-opinion-'.$talent->id),
+            'payer_user_id' => $this->owner->id,
+            'owner_client_id' => $this->workspace->owner_client_id,
+            'talent_id' => $talent->id,
+            'service' => PaidServiceEnum::QADER_EXPERT_OPINION,
+            'amount' => '250.0000',
+            'currency' => 'EGP',
+            'status' => PaymentStatusEnum::PAID,
+            'paid_at' => now(),
+        ]);
+
+        $this->getJson($this->marketplaceUrl('/'.$talent->id))
+            ->assertOk()
+            ->assertJsonPath('data.expert_opinion_is_available', true);
+
+        $this->getJson($this->marketplaceUrl('/'.$talent->id.'/expert-opinion'))
+            ->assertOk()
+            ->assertJsonPath('data.talent_code', $talent->talent_code)
+            ->assertJsonPath('data.ratings.technical_skills', 4)
+            ->assertJsonPath('data.average_rating', 4.5)
+            ->assertJsonPath('data.reports.hr', 'Strong leadership and collaboration.')
+            ->assertJsonPath('data.final_feedback', null)
+            ->assertJsonPath('data.tips', []);
     }
 
     public function test_owner_can_build_a_workspace_scoped_squad_without_duplicates(): void
@@ -212,10 +277,37 @@ class ClientTalentMarketplaceFlowTest extends TestCase
 
     public function test_workspace_membership_is_not_leaked_to_outsiders(): void
     {
+        $talent = $this->talent('private-opinion@example.test', true, true);
         $outsider = $this->clientUser('outsider@example.test');
         Sanctum::actingAs($outsider, ['access', 'client']);
 
         $this->getJson($this->marketplaceUrl())->assertNotFound();
+        $this->getJson($this->marketplaceUrl('/'.$talent->id.'/expert-opinion'))->assertNotFound();
+    }
+
+    public function test_workspace_member_without_marketplace_permission_is_forbidden(): void
+    {
+        $talent = $this->talent('permission-protected@example.test', true, true);
+        $memberUser = $this->clientUser('member-without-marketplace@example.test');
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $this->workspace->id,
+            'client_id' => $memberUser->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $this->workspace->id,
+            'key' => 'viewer',
+            'name_en' => 'Viewer',
+            'name_ar' => 'مشاهد',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+        Sanctum::actingAs($memberUser, ['access', 'client']);
+
+        $this->getJson($this->marketplaceUrl())
+            ->assertForbidden()
+            ->assertJsonMissing(['talent_code' => $talent->talent_code]);
     }
 
     private function talent(string $email, bool $accepted, bool $active): Talent

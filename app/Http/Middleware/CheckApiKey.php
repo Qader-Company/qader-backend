@@ -37,10 +37,14 @@ class CheckApiKey
      */
     protected function logAccessEvent(Request $request, ApiKey $apiKey)
     {
+        if (! config('security.api_key_access_log.enabled', true)) {
+            return;
+        }
+
         $event = new ApiKeyAccessEvent;
         $event->api_key_id = $apiKey->id;
         $event->ip_address = $request->ip();
-        $event->url = $request->fullUrl();
+        $event->url = sprintf('%s /%s', $request->method(), ltrim($request->path(), '/'));
         $event->save();
     }
 }

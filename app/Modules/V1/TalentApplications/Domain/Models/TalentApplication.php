@@ -49,7 +49,14 @@ class TalentApplication extends Model implements HasMedia
 
     public function registerMediaCollections(): void
     {
-        $this->addMediaCollection('submitted_cv')->singleFile();
+        $this->addMediaCollection('submitted_cv')
+            ->singleFile()
+            ->useDisk('local')
+            ->acceptsMimeTypes([
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ]);
     }
 
     public function talent(): BelongsTo

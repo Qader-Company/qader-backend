@@ -63,6 +63,10 @@ return [
         'newest' => 'الأحدث',
         'oldest' => 'الأقدم',
     ],
+    'hiring_offer_sort_options' => [
+        'newest' => 'الأحدث',
+        'oldest' => 'الأقدم',
+    ],
     'evaluation_tip_priorities' => [
         'low' => 'منخفضة',
         'medium' => 'متوسطة',
@@ -107,7 +111,7 @@ return [
     'hiring_contract_types' => ['managed' => 'مُدار', 'one_time' => 'عمولة لمرة واحدة'],
     'hiring_offer_statuses' => ['pending' => 'قيد الانتظار', 'accepted' => 'مقبول', 'rejected' => 'مرفوض', 'countered' => 'عرض مقابل', 'expired' => 'منتهي'],
     'hiring_offer_parties' => ['client' => 'العميل', 'talent' => 'الموهبة'],
-    'hiring_interview_statuses' => ['awaiting_responses' => 'في انتظار الردود', 'awaiting_admin_confirmation' => 'في انتظار تأكيد الأدمن', 'awaiting_reschedule' => 'في انتظار إعادة الجدولة', 'confirmed' => 'مؤكدة', 'in_progress' => 'جارية', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'],
+    'hiring_interview_statuses' => ['awaiting_scheduling' => 'في انتظار تحديد موعد المقابلة', 'awaiting_responses' => 'في انتظار الردود', 'awaiting_admin_confirmation' => 'في انتظار تأكيد الأدمن', 'awaiting_reschedule' => 'في انتظار إعادة الجدولة', 'confirmed' => 'مؤكدة', 'in_progress' => 'جارية', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'],
     'hiring_interview_responses' => ['pending' => 'قيد الانتظار', 'accepted' => 'موافق', 'change_requested' => 'طلب تغيير', 'apologized' => 'اعتذر'],
     'hiring_decisions' => ['proceed' => 'متابعة', 'reject' => 'رفض'],
     'work_days' => ['sunday' => 'الأحد', 'monday' => 'الاثنين', 'tuesday' => 'الثلاثاء', 'wednesday' => 'الأربعاء', 'thursday' => 'الخميس', 'friday' => 'الجمعة', 'saturday' => 'السبت'],
@@ -132,4 +136,5 @@ return [
     'client_list_sorts' => ['newest' => 'الأحدث', 'oldest' => 'الأقدم', 'name_asc' => 'الاسم (أ-ي)', 'name_desc' => 'الاسم (ي-أ)'],
     'workspace_statuses' => ['active' => 'نشطة', 'inactive' => 'معطلة'],
     'workspace_social_platforms' => ['linkedin' => 'LinkedIn', 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'x' => 'X', 'youtube' => 'YouTube', 'tiktok' => 'TikTok', 'snapchat' => 'Snapchat', 'threads' => 'Threads', 'pinterest' => 'Pinterest', 'reddit' => 'Reddit', 'telegram' => 'Telegram', 'whatsapp' => 'WhatsApp', 'discord' => 'Discord', 'github' => 'GitHub', 'gitlab' => 'GitLab', 'behance' => 'Behance', 'dribbble' => 'Dribbble', 'medium' => 'Medium', 'stack_overflow' => 'Stack Overflow', 'twitch' => 'Twitch', 'other' => 'أخرى'],
+    'dashboard_periods' => ['day' => 'اليوم', 'week' => 'هذا الأسبوع', 'month' => 'هذا الشهر', 'year' => 'هذه السنة'],
 ];

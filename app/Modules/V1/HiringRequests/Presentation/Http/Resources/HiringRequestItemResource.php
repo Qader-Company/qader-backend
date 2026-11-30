@@ -3,6 +3,7 @@
 namespace App\Modules\V1\HiringRequests\Presentation\Http\Resources;
 
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminPermissionEnum;
+use App\Modules\V1\HiringRequests\Application\Services\HiringRuntimeSettings;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringInterviewStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferPartyEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
@@ -22,6 +23,8 @@ class HiringRequestItemResource extends JsonResource
         $talent = $this->talent;
         $user = $talent?->user;
         $isAdmin = $this->isAdminRequest($request);
+        $isTalent = str_contains((string) $request->route()?->uri(), '/talent/');
+        $workspace = $this->hiringRequest?->workspace;
         $offer = $this->latestOffer === null
             ? null
             : (new HiringOfferResource($this->latestOffer))->resolve($request);
@@ -34,10 +37,17 @@ class HiringRequestItemResource extends JsonResource
             'contract_type' => $this->value($this->contract_type),
             'contract_configuration' => $this->contractConfiguration($isAdmin),
             'interview_required' => (bool) $this->interview_required,
-            'company' => $this->hiringRequest?->workspace === null ? null : [
-                'id' => $this->hiringRequest->workspace->id,
-                'name' => $this->hiringRequest->workspace->name,
-                'logo_url' => $this->hiringRequest->workspace->getFirstMediaUrl('logo') ?: null,
+            'company' => $workspace === null ? null : [
+                'id' => $workspace->id,
+                'name' => $workspace->name,
+                'logo_url' => $workspace->getFirstMediaUrl('logo') ?: null,
+                'industries' => $workspace->industries->map(fn ($industry): array => [
+                    'id' => $industry->id,
+                    'name' => $industry->name,
+                ])->values(),
+                'location' => collect([$workspace->city?->name, $workspace->country?->name])
+                    ->filter()->implode(', ') ?: null,
+                'website_url' => $workspace->website_url,
             ],
             'talent' => [
                 'id' => $talent?->id,
@@ -59,10 +69,19 @@ class HiringRequestItemResource extends JsonResource
             'offer' => $offer,
             'offers' => HiringOfferResource::collection($this->whenLoaded('offers')),
             'interview' => $this->whenLoaded('interview', fn () => new HiringInterviewResource($this->interview)),
+            // whenLoaded() short-circuits to null for a null relation, so check the relation explicitly.
+            'interview_status' => $this->when($this->resource->relationLoaded('interview'), fn () => $this->interviewStatus()),
+            'interview_status_label' => $this->when($this->resource->relationLoaded('interview'), fn () => EnumLabel::for($this->interviewStatus(), 'hiring_interview_statuses')),
             'client_decision' => $this->value($this->client_decision),
             'client_decision_reason' => $this->client_decision_reason,
             'client_decided_at' => $this->client_decided_at,
             'decision_due_at' => $this->decision_due_at,
+            ...($isTalent ? [
+                'remaining_no_response_chances' => max(
+                    0,
+                    app(HiringRuntimeSettings::class)->talentNoResponseLimit() - (int) ($talent?->offer_no_response_count ?? 0),
+                ),
+            ] : []),
             'available_actions' => $this->available_actions ?? $this->actions($request),
             'rejection_reason' => $this->rejection_reason,
             'hold_reason' => $this->hold_reason,
@@ -112,6 +131,7 @@ class HiringRequestItemResource extends JsonResource
                 && $this->latestOffer?->proposed_by === HiringOfferPartyEnum::CLIENT) {
                 array_push($actions, 'accept_offer', 'reject_offer', 'counter_offer');
             }
+
             return $actions;
         }
 
@@ -141,6 +161,11 @@ class HiringRequestItemResource extends JsonResource
                     || $this->latestOffer?->status === HiringOfferStatusEnum::EXPIRED)) {
                 $actions[] = 'send_offer';
             }
+            if ($status === HiringRequestItemStatusEnum::OFFER
+                && $this->latestOffer?->status === HiringOfferStatusEnum::PENDING
+                && $this->latestOffer?->proposed_by === HiringOfferPartyEnum::TALENT) {
+                $actions[] = 'accept_counter_offer';
+            }
             if ($status === HiringRequestItemStatusEnum::INTERVIEW
                 && ! in_array($this->interview?->status, [HiringInterviewStatusEnum::CONFIRMED, HiringInterviewStatusEnum::IN_PROGRESS, HiringInterviewStatusEnum::COMPLETED], true)) {
                 $actions[] = 'schedule_interview';
@@ -169,6 +194,19 @@ class HiringRequestItemResource extends JsonResource
         }
 
         return array_values(array_unique($actions));
+    }
+
+    /**
+     * The interview record is created only when the admin schedules it, so an item in the
+     * interview stage without a record is reported as `awaiting_scheduling`.
+     */
+    private function interviewStatus(): ?string
+    {
+        if ($this->interview !== null) {
+            return $this->value($this->interview->status);
+        }
+
+        return $this->status === HiringRequestItemStatusEnum::INTERVIEW ? 'awaiting_scheduling' : null;
     }
 
     private function isOperational(HiringRequestItemStatusEnum $status): bool

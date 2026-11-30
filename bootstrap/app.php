@@ -1,9 +1,13 @@
 <?php
 
 use App\Facades\ApiResponse;
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\CheckApiKey;
 use App\Http\Middleware\CheckScopedPermission;
 use App\Http\Middleware\CheckScopedRole;
+use App\Http\Middleware\EnsureActiveApiUser;
+use App\Http\Middleware\RejectBrowserApiRequests;
+use App\Http\Middleware\RememberUserLocale;
 use App\Http\Middleware\SetLocale;
 use App\Modules\V1\TalentApplications\Domain\Exceptions\InterviewScheduleConflictException;
 use App\Modules\V1\Trash\Domain\Exceptions\TrashDependenciesException;
@@ -15,6 +19,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\UnauthorizedException;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
@@ -31,10 +36,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(AddSecurityHeaders::class);
+
+        $middleware->api(append: [
+            RejectBrowserApiRequests::class,
+            EnsureActiveApiUser::class,
+        ]);
+
         $middleware->alias([
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
             'locale' => SetLocale::class,
+            'remember.locale' => RememberUserLocale::class,
             'role' => CheckScopedRole::class,
             'permission' => CheckScopedPermission::class,
             'api.key' => CheckApiKey::class,
@@ -81,8 +94,31 @@ return Application::configure(basePath: dirname(__DIR__))
             return ApiResponse::forbidden($message);
         });
 
-        $exceptions->render(function (NotFoundHttpException|ModelNotFoundException $e, $request) {
-            return ApiResponse::notFound($e->getMessage());
+        $exceptions->render(function (ModelNotFoundException $e, Request $request) {
+            Log::notice('API model lookup failed.', [
+                'model' => $e->getModel(),
+                'ids' => $e->getIds(),
+                'path' => $request->path(),
+                'user_id' => $request->user()?->getAuthIdentifier(),
+            ]);
+
+            if ($request->acceptsHtml() && ! $request->expectsJson()) {
+                return response()->view('errors.404', status: 404);
+            }
+
+            return ApiResponse::notFound();
+        });
+
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
+            if ($request->acceptsHtml() && ! $request->expectsJson()) {
+                return response()->view('errors.404', status: 404);
+            }
+
+            $message = $request->route() === null || $e->getPrevious() instanceof ModelNotFoundException
+                ? null
+                : $e->getMessage();
+
+            return ApiResponse::notFound(filled($message) ? $message : null);
         });
 
         $exceptions->render(function (DomainException $e, $request) {

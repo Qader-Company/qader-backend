@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\CheckApiKey;
+use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceRoleService;
 use App\Modules\V1\Cities\Domain\Models\City;
 use App\Modules\V1\Clients\Domain\Models\Client;
@@ -13,10 +15,13 @@ use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\Workspaces\Application\Mail\WorkspaceMemberAccountMail;
 use App\Modules\V1\Workspaces\Application\Services\WorkspaceService;
 use App\Modules\V1\Workspaces\Application\Services\WorkspaceTeamService;
+use App\Modules\V1\Workspaces\Domain\Models\Workspace;
+use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ClientWorkspaceFlowTest extends TestCase
@@ -55,6 +60,88 @@ class ClientWorkspaceFlowTest extends TestCase
         $outsider = $this->clientUser('outsider@example.test');
         $this->expectException(ModelNotFoundException::class);
         $workspaceService->show($outsider, $workspace);
+    }
+
+    public function test_member_and_role_ids_cannot_cross_workspace_boundaries(): void
+    {
+        $this->withoutMiddleware(CheckApiKey::class);
+        $this->seed(PermissionSeeder::class);
+        $country = Country::query()->create([
+            'code' => 'EG', 'is_active' => true,
+            'en' => ['name' => 'Egypt'], 'ar' => ['name' => 'مصر'],
+        ]);
+        $owner = $this->clientUser('boundary-owner@example.test');
+        $firstWorkspace = $this->workspace($owner, $country, 'First Boundary Workspace');
+        $secondWorkspace = $this->workspace($owner, $country, 'Second Boundary Workspace');
+        $targetRole = WorkspaceRole::query()->create([
+            'workspace_id' => $secondWorkspace->id,
+            'key' => 'target_role',
+            'name_en' => 'Target Role',
+            'name_ar' => 'الدور المستهدف',
+            'is_active' => true,
+        ]);
+        $targetUser = $this->clientUser('boundary-member@example.test');
+        $targetMember = WorkspaceMember::query()->create([
+            'workspace_id' => $secondWorkspace->id,
+            'client_id' => $targetUser->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $targetMember->roles()->attach($targetRole);
+        Sanctum::actingAs($owner, ['access', 'client']);
+
+        $memberUrl = "/api/v1/client/workspaces/{$firstWorkspace->id}/members/{$targetMember->id}";
+        $this->getJson($memberUrl)->assertNotFound();
+        $this->patchJson($memberUrl, ['status' => 'suspended'])->assertNotFound();
+        $this->deleteJson($memberUrl)->assertNotFound();
+
+        $roleUrl = "/api/v1/client/workspaces/{$firstWorkspace->id}/roles/{$targetRole->id}";
+        $this->getJson($roleUrl)->assertNotFound();
+        $this->patchJson($roleUrl, ['name_en' => 'Cross Workspace Rename'])->assertNotFound();
+        $this->patchJson($roleUrl.'/status', ['is_active' => false])->assertNotFound();
+        $this->deleteJson($roleUrl)->assertNotFound();
+
+        $this->assertDatabaseHas('workspace_members', [
+            'id' => $targetMember->id,
+            'workspace_id' => $secondWorkspace->id,
+            'status' => 'active',
+            'deleted_at' => null,
+        ]);
+        $this->assertDatabaseHas('workspace_roles', [
+            'id' => $targetRole->id,
+            'workspace_id' => $secondWorkspace->id,
+            'name_en' => 'Target Role',
+            'is_active' => true,
+            'deleted_at' => null,
+        ]);
+    }
+
+    private function workspace(User $owner, Country $country, string $name): Workspace
+    {
+        $workspace = Workspace::query()->create([
+            'owner_client_id' => $owner->client->id,
+            'name' => $name,
+            'description' => 'Authorization boundary workspace.',
+            'is_company' => false,
+            'country_id' => $country->id,
+            'size_band' => '1-10',
+        ]);
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $workspace->id,
+            'client_id' => $owner->client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $workspace->id,
+            'key' => 'owner',
+            'name_en' => 'Owner',
+            'name_ar' => 'المالك',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+
+        return $workspace;
     }
 
     private function clientUser(string $email): User

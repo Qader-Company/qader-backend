@@ -2,8 +2,9 @@
 
 namespace App\Modules\V1\Admins\Presentation\Http\Requests;
 
-use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminRoleEnum;
+use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Support\Validation\SecureUploadedFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -44,6 +45,7 @@ class UpdateAdminRequest extends FormRequest
                 'sometimes',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
+                SecureUploadedFile::rasterImage(),
                 'max:2048',
             ],
             'phone_country_code' => ['sometimes', 'nullable', 'string', 'max:5'],

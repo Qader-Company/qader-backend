@@ -33,6 +33,9 @@ class ClientHiringRequestService
         'items.offers.currency.translations',
         'items.interview',
         'items.hiringRequest.workspace.media',
+        'items.hiringRequest.workspace.industries.translations',
+        'items.hiringRequest.workspace.city.translations',
+        'items.hiringRequest.workspace.country.translations',
     ];
 
     public function __construct(
@@ -47,7 +50,14 @@ class ClientHiringRequestService
         $paginator = HiringRequest::query()
             ->where('workspace_id', $workspace->id)
             ->with(['assignedAdmin.user'])
-            ->withCount('items')
+            ->withCount([
+                'items',
+                'items as finalized_items_count' => fn (Builder $query) => $query->whereIn('status', [
+                    HiringRequestItemStatusEnum::REJECTED->value,
+                    HiringRequestItemStatusEnum::CANCELLED->value,
+                    HiringRequestItemStatusEnum::COMPLETED->value,
+                ]),
+            ])
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where('reference', 'like', '%'.addcslashes($search, '%_\\').'%'))
             ->latest()
