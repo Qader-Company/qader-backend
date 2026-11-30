@@ -14,7 +14,7 @@
 2. PHPUnit أصبح معزولًا على SQLite داخل خدمة Docker مستقلة ومحميًا بـSafety Guard.
 3. أوامر الصيانة وOTP الثابت محصوران في `local/testing`، وملفات Compose تفرض `production/testing` و`APP_DEBUG=false` بدل الاعتماد على ملف `.env` وحده.
 
-بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. أغلقت أيضًا مخاطر SVG وMIME spoofing الأساسية في الرفع. الأولوية التالية هي رسائل 404 وسياسة السجلات وإعدادات HTTP الأمنية، ثم الاختبارات الديناميكية والأداء.
+بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. أغلقت أيضًا مخاطر SVG وMIME spoofing وتسريب تفاصيل 404، وأضيفت Security Headers واختبارات CORS. الأولوية التالية هي سياسة سجلات API key، ثم الاختبارات الديناميكية والأداء.
 
 ## 2. صورة المعمارية الحالية
 
@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع الآمن أصبح الإجمالي **119 اختبارًا و683 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية أصبح الإجمالي **123 اختبارًا و709 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -169,13 +169,22 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 
 المتبقي المتقدم: فحص malware فعلي عند توفر خدمة أوClamAV، وFuzzing لملفات تالفة وضخمة على بيئة مخصصة.
 
-### SEC-06 — Low/Medium — رسائل 404 تكشف أسماء Models والمعرفات
+### SEC-06 — مغلق — رسائل 404 تكشف أسماء Models والمعرفات
 
 معالج `ModelNotFoundException` يعيد رسالة الاستثناء نفسها. ظهر عمليًا نص مثل:
 
 `No query results for model [...] 7`
 
-المعالجة المطلوبة: رسالة 404 عامة للعميل، مع الاحتفاظ بالتفاصيل في Log داخلي فقط وإضافة Correlation ID.
+المعالجة المنفذة:
+
+1. فصل معالجة `ModelNotFoundException` عن رسائل 404 التجارية المقصودة.
+2. Model IDs غير الموجودة تعيد رسالة عامة دون اسم Model أوالمعرف المطلوب.
+3. تحفظ تفاصيل Model والمعرفات والمسار والمستخدم في Log داخلي منظم.
+4. Routes غير الموجودة تعيد الرسالة العامة نفسها، بينما تظل رسائل الأعمال المترجمة مثل عدم وجود Application أوEvaluation كما هي.
+5. حدثت أمثلة Scribe التي كانت تعرض نص Eloquent الداخلي.
+6. أضيف اختبار يثبت عدم وجود اسم `HiringRequestItem` أوالمعرف المرسل في Response.
+
+المتبقي الاختياري: إضافة Correlation ID موحد للـResponse والـLog لتسهيل تتبع الحوادث.
 
 ### SEC-07 — Medium — مفتاح API عام يستخدم كحاجز أمني واسع ويسجل كل الطلبات
 
@@ -239,9 +248,25 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 نتيجة التحقق:
 
 - الاختبارات المستهدفة المتعلقة بالحدود: **37 اختبارًا و290 assertions**.
-- الحزمة كاملة: **119 اختبارًا و683 assertions**.
+- الحزمة كاملة: **123 اختبارًا و709 assertions**.
 
 الحالة: هذه تغطية أولى عالية الخطورة وليست إغلاقًا كاملًا لمصفوفة BOLA؛ ما زالت عمليات Mutation والموارد المتداخلة المذكورة في القسم التالي بحاجة إلى تغطية منهجية.
+
+### SEC-10 — مكتمل في التطبيق — Security Headers وCORS
+
+المعالجة المنفذة:
+
+- أضيفت Headers التالية لكل استجابات التطبيق، بما فيها الأخطاء:
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- يضاف `Strict-Transport-Security: max-age=31536000; includeSubDomains` في بيئة `production` فقط.
+- ثبتت Origins المعتمدة في أمثلة البيئة: `https://qader-frontend.vercel.app` و`https://qadereg.com`.
+- تنظف قائمة Origins من المسافات والقيم الفارغة قبل استخدامها.
+- اختبارات Preflight تثبت السماح للدومينين وعدم إرسال `Access-Control-Allow-Origin` إلى Origin غير معروف.
+
+المتبقي التشغيلي: التأكد بعد النشر من مسح Config Cache، ومن أن Reverse Proxy يمرر HTTPS بصورة صحيحة، ثم فحص Headers من الدومين الفعلي.
 
 ## 4. نقاط جيدة موجودة بالفعل
 
@@ -372,11 +397,11 @@ FILESYSTEM_DISK=public
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 119 اختبارًا بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 123 اختبارًا بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
-5. مكتمل: معالجة SVG وMIME spoofing وعزل ملفات Private. التالي: تسريب رسائل 404 وسياسة سجلات API key وSecurity Headers.
+5. مكتمل: معالجة SVG وMIME spoofing وعزل ملفات Private وتسريب 404 وSecurity Headers وCORS. التالي: سياسة سجلات API key.
 6. فحص إعدادات الدومين بصورة سلبية، ثم ZAP محدود.
 7. Load Test تدريجي بعد معرفة حدود الاستضافة والحصول على موافقة.
 
