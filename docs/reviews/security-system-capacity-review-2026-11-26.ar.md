@@ -488,6 +488,60 @@ FILESYSTEM_DISK=public
 - يجب تنظيف جداول `jobs` و`failed_jobs` و`sessions` و`api_key_access_events` وفق Retention واضحة.
 - عند الانتقال للاستضافة النهائية: `APP_ENV=production`، إزالة Maintenance HTTP flow، استخدام Worker دائم وRedis أوQueue مُدارة، وخدمة Public assets مباشرة من Web server أوObject Storage.
 
+### 6.5 نتيجة Public Read Smoke المحلية
+
+أضيف Runner قابل لإعادة الاستخدام في `tests/Load/public-read-smoke.php`. يعمل فقط في `local/testing`، ويقرأ مفتاح API نشطًا داخليًا أوينشئ مفتاحًا مؤقتًا دون طباعته ثم يحذف المفتاح وسجلاته بعد النهاية.
+
+نفذ الاختبار من داخل شبكة Docker على ثمانية Endpoints عامة للقراءة، بإجمالي **160 طلبًا** وConcurrency قدرها **5** لكل دفعة:
+
+- نجح **160/160** طلبًا دون أخطاء HTTP أوConnection errors.
+- أعلى `p95` كانت لصفحة Website settings: **200.4ms**.
+- تراوحت بقية قيم `p95` بين **73.1ms** و**111.3ms**.
+- أعلى زمن منفرد كان **277.3ms**.
+- لم يترك Runner أي API keys مؤقتة في قاعدة البيانات.
+
+أمر إعادة التشغيل محليًا:
+
+```bash
+docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml \
+  exec -e SMOKE_REQUESTS=20 -e SMOKE_CONCURRENCY=5 \
+  app php tests/Load/public-read-smoke.php
+```
+
+هذه نتيجة Smoke وليست Capacity benchmark؛ تثبت سلامة المسارات تحت تزامن خفيف فقط، ولا تستخدم لاستنتاج قدرة خادم الإنتاج أوShared cPanel.
+
+نفذ بعد ذلك Smoke خارجي محدود على `https://test.api.qadereg.com` باستخدام **5 طلبات لكل Endpoint** وConcurrency قدرها **2**، بإجمالي **40 طلبًا**:
+
+- نجح **40/40** طلبًا دون أخطاء أوTimeouts.
+- تراوح متوسط زمن الاستجابة بين **574.0ms** و**793.5ms**.
+- تراوحت `p95` بين **714.6ms** و**1154.7ms**.
+- أعلى زمن ظهر في Website settings وبلغ **1154.7ms**، ثم Countries وبلغ **1022.8ms**.
+- نتيجة Testing أبطأ بوضوح من Local، وهو متوقع جزئيًا بسبب الشبكة وقيود Shared cPanel وكتابة سجل API Key لكل طلب.
+
+لا توجد إشارة فشل وظيفي تحت هذا الحمل الخفيف، لكن تخطي `p95` لثانية في مسارين يستحق إعادة القياس على Staging مماثلة للإنتاج مع مراقبة MySQL وPHP workers قبل اعتماد أي هدف أداء نهائي.
+
+أضيف أيضًا Authenticated Smoke معزول في:
+
+- `tests/Load/authenticated-read-smoke.php`
+- `tests/Load/run-authenticated-smoke.sh`
+
+ينشئ Runner قاعدة SQLite مؤقتة، ينفذ migrations وseed لحسابات Demo داخلها، ويشغل أربعة PHP workers ثم يحذف الحاوية والقاعدة والتوكنات بالكامل. لا يلمس قاعدة Local أوTesting المشتركة.
+
+النتيجة باستخدام Concurrency قدرها **2**:
+
+- نجح **59/59** طلبًا محميًا دون أخطاء.
+- شملت السيناريوهات Login للبوابات الثلاث، و`auth/me`، وTalent profile/offers، وClient workspaces/options، وAdmin dashboard/options.
+- تراوحت `p95` لعمليات Login بين **791.1ms** و**958.9ms**؛ التكلفة الأعلى متوقعة بسبب Password hashing وإصدار Access/Refresh tokens.
+- تراوحت `p95` لقراءات البوابات بين **50.9ms** و**196.9ms**.
+- لم ينفذ الاختبار أي قرارات عروض أومقابلات أوCheckout أوعمليات كتابة تجارية.
+
+أمر التشغيل:
+
+```bash
+docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml \
+  run --rm --entrypoint /bin/sh test tests/Load/run-authenticated-smoke.sh
+```
+
 ## 7. تحسينات الاختبارات وCI
 
 1. Test database مستقل مع Guard يمنع اسم قاعدة غير اختباري.
