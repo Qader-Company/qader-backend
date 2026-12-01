@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Payments\Application\Data\PaymentWebhookData;
+use App\Modules\V1\Payments\Application\Jobs\ProcessPaymentWebhookJob;
 use App\Modules\V1\Payments\Application\Services\CreatePaymentCheckoutService;
 use App\Modules\V1\Payments\Application\Services\PaidServiceAccessService;
 use App\Modules\V1\Payments\Application\Services\ProcessPaymentWebhookService;
@@ -23,6 +24,9 @@ use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -166,6 +170,53 @@ class PaymentFoundationTest extends TestCase
         $this->assertNotNull($payment->fresh()->paid_at);
     }
 
+    public function test_database_queue_retries_a_failed_webhook_then_processes_it_once(): void
+    {
+        [$payment, $attempt] = $this->processingPaymentAttempt();
+        $event = $this->webhookEvent($attempt, 'evt-queued-retry');
+        $data = $this->webhookData('evt-queued-retry', PaymentAttemptStatusEnum::PAID, 999);
+        $this->useDatabaseQueue();
+
+        Queue::connection('database')->push(new ProcessPaymentWebhookJob($event->id, $data));
+        $this->runOneDatabaseQueueJob();
+
+        $this->assertSame(PaymentWebhookStatusEnum::FAILED, $event->fresh()->processing_status);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseCount('failed_jobs', 0);
+
+        $payment->update(['amount' => '9.9900']);
+        DB::table('jobs')->update(['available_at' => 0]);
+        $this->runOneDatabaseQueueJob();
+
+        $this->assertSame(PaymentStatusEnum::PAID, $payment->fresh()->status);
+        $this->assertSame(PaymentAttemptStatusEnum::PAID, $attempt->fresh()->attempt_status);
+        $this->assertSame(PaymentWebhookStatusEnum::PROCESSED, $event->fresh()->processing_status);
+        $this->assertDatabaseCount('payment_webhook_events', 1);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('failed_jobs', 0);
+    }
+
+    public function test_database_queue_moves_webhook_to_failed_jobs_after_exhausting_attempts(): void
+    {
+        [, $attempt] = $this->processingPaymentAttempt();
+        $event = $this->webhookEvent($attempt, 'evt-queued-exhausted');
+        $data = $this->webhookData('evt-queued-exhausted', PaymentAttemptStatusEnum::PAID, 999);
+        $this->useDatabaseQueue();
+
+        Queue::connection('database')->push(new ProcessPaymentWebhookJob($event->id, $data));
+        foreach (range(1, 3) as $attemptNumber) {
+            DB::table('jobs')->update(['available_at' => 0]);
+            $this->runOneDatabaseQueueJob();
+
+            $this->assertSame(PaymentWebhookStatusEnum::FAILED, $event->fresh()->processing_status);
+            $this->assertDatabaseCount('jobs', $attemptNumber < 3 ? 1 : 0);
+        }
+
+        $this->assertDatabaseCount('failed_jobs', 1);
+        $this->assertSame(PaymentAttemptStatusEnum::PROCESSING, $attempt->fresh()->attempt_status);
+        $this->assertSame(__('payments.webhook_amount_mismatch'), $event->fresh()->processing_error);
+    }
+
     public function test_client_purchase_is_shared_by_all_workspaces_of_the_same_owner(): void
     {
         [$talentUser] = $this->acceptedTalentApplication();
@@ -285,15 +336,34 @@ class PaymentFoundationTest extends TestCase
         ]);
     }
 
-    private function webhookData(string $eventId, PaymentAttemptStatusEnum $status): PaymentWebhookData
-    {
+    private function webhookData(
+        string $eventId,
+        PaymentAttemptStatusEnum $status,
+        int $amountMinor = 1000,
+    ): PaymentWebhookData {
         return new PaymentWebhookData(
             eventId: $eventId,
             eventType: 'payment.updated',
             status: $status,
-            amountMinor: 1000,
+            amountMinor: $amountMinor,
             currency: 'USD',
             payload: ['event_id' => $eventId],
         );
+    }
+
+    private function useDatabaseQueue(): void
+    {
+        config()->set('queue.default', 'database');
+        config()->set('queue.connections.database.connection');
+    }
+
+    private function runOneDatabaseQueueJob(): void
+    {
+        Artisan::call('queue:work', [
+            'connection' => 'database',
+            '--once' => true,
+            '--sleep' => 0,
+            '--tries' => 3,
+        ]);
     }
 }

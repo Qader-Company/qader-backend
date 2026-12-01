@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال والتكاملات أصبح الإجمالي **145 اختبارًا و798 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال والتكاملات أصبح الإجمالي **147 اختبارًا و816 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -356,14 +356,15 @@ docker compose -p qader-backend-concurrency \
 6. وحدت Jobs الحرجة الخاصة بـPayment Webhook وDomain Notifications وPlatform Notifications على ثلاث محاولات مع Backoff بقيم `10, 30, 90` ثانية.
 7. أضيف اختبار لتعطل Google Calendar أثناء تأكيد Hiring Interview، وثبت أن Transaction تعيد المقابلة إلى `awaiting_admin_confirmation` ولا تحفظ Meeting URL أوحدث تأكيد جزئيًا.
 8. لم تتغير أي Routes أوRequest/Response contracts ضمن هذه المعالجة.
+9. اختبر Database Queue وLaravel Worker فعليًا: فشل Payment Webhook مؤقتًا ثم نجح في المحاولة التالية دون تكرار Event أوPayment، كما انتقل Job آخر إلى `failed_jobs` بعد استنفاد ثلاث محاولات دون تغيير حالة الدفع جزئيًا.
 
-نتيجة التحقق: أضيفت **5 اختبارات و22 assertions** لحالات resilience، والحزمة كاملة **145 اختبارًا و798 assertions**.
+نتيجة التحقق: أضيفت **7 اختبارات و40 assertions** لحالات resilience، والحزمة كاملة **147 اختبارًا و816 assertions**.
 
 المتبقي التشغيلي:
 
 - مراقبة `failed_jobs` وعمر أقدم Job ونسب فشل كل مزود في بيئة النشر النهائية.
 - إضافة Alerting عند تكرار فشل Firebase أوGemini أوGoogle Calendar أوPayment Webhooks.
-- اختبار استئناف Webhook فاشل فعليًا عبر Worker/Queue على MySQL، وليس استدعاء Service فقط.
+- إعادة اختبار Worker/Queue على MySQL في بيئة Staging الفعلية للتأكد من السلوك تحت انقطاع العملية نفسها، بعد ثبوت دورة Retry و`failed_jobs` داخل بيئة الاختبار المعزولة.
 - تحديد سياسة Dead-letter أوإعادة المعالجة اليدوية عند تجهيز بنية الإنتاج.
 
 ## 4. نقاط جيدة موجودة بالفعل
@@ -499,7 +500,7 @@ FILESYSTEM_DISK=public
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 145 اختبارًا و798 assertions بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 147 اختبارًا و816 assertions بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
