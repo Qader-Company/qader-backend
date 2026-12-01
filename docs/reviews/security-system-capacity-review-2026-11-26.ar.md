@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال والتكاملات أصبح الإجمالي **147 اختبارًا و816 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال والتكاملات أصبح الإجمالي **147 اختبارًا و818 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -358,7 +358,7 @@ docker compose -p qader-backend-concurrency \
 8. لم تتغير أي Routes أوRequest/Response contracts ضمن هذه المعالجة.
 9. اختبر Database Queue وLaravel Worker فعليًا: فشل Payment Webhook مؤقتًا ثم نجح في المحاولة التالية دون تكرار Event أوPayment، كما انتقل Job آخر إلى `failed_jobs` بعد استنفاد ثلاث محاولات دون تغيير حالة الدفع جزئيًا.
 
-نتيجة التحقق: أضيفت **7 اختبارات و40 assertions** لحالات resilience، والحزمة كاملة **147 اختبارًا و816 assertions**.
+نتيجة التحقق: أضيفت **7 اختبارات و40 assertions** لحالات resilience، والحزمة الحالية كاملة **147 اختبارًا و818 assertions**.
 
 المتبقي التشغيلي:
 
@@ -542,6 +542,18 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml \
   run --rm --entrypoint /bin/sh test tests/Load/run-authenticated-smoke.sh
 ```
 
+### 6.6 فحص Query Budget وN+1
+
+أظهرت المراجعة أن Talent offers وClient workspaces تحمل العلاقات المطلوبة مسبقًا عبر Eager Loading، ولم يظهر فيهما N+1 مباشر. ظهر N+1 مؤكد في `PublicTalentShowcaseService`: كان ينفذ استعلام مواهب مستقلًا لكل Professional Field.
+
+المعالجة المنفذة:
+
+- استبدلت الاستعلامات المتكررة بترتيب `ROW_NUMBER() OVER (PARTITION BY professional_field_id ...)` لاختيار أفضل أربع مواهب لكل مجال في استعلام واحد.
+- تحمل المواهب وعلاقات Job title وCountry وCurrency وSkills مرة واحدة، ثم تجمع النتائج في الذاكرة دون تغيير Response contract.
+- أضيف Query Budget test بستة مجالات يثبت بقاء عدد الاستعلامات عند **12 أوأقل** بدل نموه خطيًا مع عدد المجالات.
+- نجح التنفيذ على SQLite في الاختبارات وعلى MySQL 8.4 المحلية عبر Public API smoke.
+- الحزمة كاملة بعد التحسين: **147 اختبارًا و818 assertions**.
+
 ## 7. تحسينات الاختبارات وCI
 
 1. Test database مستقل مع Guard يمنع اسم قاعدة غير اختباري.
@@ -554,7 +566,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml \
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 147 اختبارًا و816 assertions بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 147 اختبارًا و818 assertions بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.

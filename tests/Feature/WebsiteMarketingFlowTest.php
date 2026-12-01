@@ -24,6 +24,7 @@ use App\Settings\WebsiteSettings;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\WebsiteMarketingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -169,8 +170,19 @@ class WebsiteMarketingFlowTest extends TestCase
             ]);
         }
 
+        foreach (range(1, 5) as $index) {
+            ProfessionalField::query()->create([
+                'is_active' => true,
+                'en' => ['name' => "Empty Field {$index}"],
+                'ar' => ['name' => "مجال فارغ {$index}"],
+            ]);
+        }
+
+        DB::enableQueryLog();
         $response = $this->withHeader('Accept-Language', 'ar')
             ->getJson('/api/v1/public/website/talent-showcase');
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
 
         $response->assertOk()
             ->assertJsonCount(2, 'data.professional_fields')
@@ -195,6 +207,7 @@ class WebsiteMarketingFlowTest extends TestCase
 
         $this->assertStringNotContainsString('showcase-1@example.test', $response->getContent());
         $this->assertStringNotContainsString('Private', $response->getContent());
+        $this->assertLessThanOrEqual(12, $queryCount, "Talent showcase executed {$queryCount} queries.");
     }
 
     public function test_admin_website_get_endpoints_return_html_like_input_definitions(): void

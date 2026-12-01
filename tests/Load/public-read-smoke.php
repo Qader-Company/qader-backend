@@ -24,7 +24,7 @@ if (str_starts_with($baseUrl, 'http') && ! $isRemoteTest && ! str_contains($base
     exit(2);
 }
 
-$providedApiKey = (string) ($_SERVER['SMOKE_API_KEY'] ?? '');
+$providedApiKey = $isRemoteTest ? (string) ($_SERVER['SMOKE_API_KEY'] ?? '') : '';
 if ($isRemoteTest && $providedApiKey === '') {
     fwrite(STDERR, "Set SMOKE_API_KEY in your shell before testing the remote environment.\n");
     exit(2);
