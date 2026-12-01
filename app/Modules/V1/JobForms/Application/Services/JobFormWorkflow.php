@@ -79,6 +79,7 @@ class JobFormWorkflow
     {
         return DB::transaction(function () use ($posting, $data): JobFormSubmission {
             $fingerprint = $this->submissionFingerprint($posting, $data);
+            $version = $posting->versions()->where('status', JobFormVersionStatusEnum::PUBLISHED->value)->with('fields')->latest('version_number')->lockForUpdate()->firstOrFail();
             $existing = JobFormSubmission::withTrashed()->with('version')->where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {
                 throw_if(
@@ -91,7 +92,6 @@ class JobFormWorkflow
 
                 return $existing;
             }
-            $version = $posting->versions()->where('status', JobFormVersionStatusEnum::PUBLISHED->value)->with('fields')->latest('version_number')->lockForUpdate()->firstOrFail();
             $submission = $version->submissions()->create(['applicant_name' => $data['applicant_name'], 'email' => Str::lower($data['email']), 'phone_country_code' => $data['phone_country_code'], 'phone_number' => $data['phone_number'], 'idempotency_key' => $data['idempotency_key'], 'request_fingerprint' => $fingerprint, 'consent_at' => now(), 'submitted_at' => now()]);
             foreach ($version->fields as $field) {
                 $key = $field->key->value;
