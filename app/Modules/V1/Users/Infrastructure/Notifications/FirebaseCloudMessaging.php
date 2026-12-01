@@ -3,7 +3,10 @@
 namespace App\Modules\V1\Users\Infrastructure\Notifications;
 
 use App\Modules\V1\Users\Domain\Models\UserDevice;
+use Exception;
 use Google\Auth\Credentials\ServiceAccountCredentials;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -49,6 +52,14 @@ class FirebaseCloudMessaging
 
         $response = Http::asJson()
             ->withToken($accessToken)
+            ->connectTimeout((int) config('firebase.connect_timeout', 5))
+            ->timeout((int) config('firebase.timeout', 10))
+            ->retry(
+                (int) config('firebase.retry_attempts', 3),
+                (int) config('firebase.retry_delay_ms', 250),
+                fn (Exception $exception, PendingRequest $request): bool => $this->isTransientFailure($exception),
+                throw: false,
+            )
             ->post(
                 "https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send",
                 [
@@ -102,5 +113,11 @@ class FirebaseCloudMessaging
                 fn (mixed $detail): bool => is_array($detail)
                     && ($detail['errorCode'] ?? null) === 'UNREGISTERED'
             );
+    }
+
+    private function isTransientFailure(Exception $exception): bool
+    {
+        return $exception instanceof RequestException
+            && ($exception->response->status() === 429 || $exception->response->serverError());
     }
 }

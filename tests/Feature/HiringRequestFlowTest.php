@@ -10,6 +10,7 @@ use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
+use App\Modules\V1\HiringRequests\Application\Contracts\HiringInterviewCalendarGatewayInterface;
 use App\Modules\V1\HiringRequests\Application\Services\HiringOfferExpirationService;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringInterview;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringOffer;
@@ -32,6 +33,8 @@ use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Mockery\MockInterface;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Tests\TestCase;
 
 class HiringRequestFlowTest extends TestCase
@@ -296,6 +299,48 @@ class HiringRequestFlowTest extends TestCase
             ->assertNotFound();
         $this->deleteJson("/api/v1/talent/hiring-request-items/{$itemId}/decision")
             ->assertNotFound();
+    }
+
+    public function test_calendar_outage_does_not_confirm_or_consume_a_hiring_interview(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('calendar-outage-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")->assertOk();
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $interviewId = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
+            'starts_at' => now()->addDay()->toIso8601String(),
+        ])->assertOk()->json('data.id');
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-interviews/{$interviewId}/accept-schedule")->assertOk();
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-interviews/{$interviewId}/accept-schedule")->assertOk();
+
+        $this->mock(HiringInterviewCalendarGatewayInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('createOnlineMeeting')
+                ->once()
+                ->andThrow(new ServiceUnavailableHttpException(null, 'Calendar unavailable.'));
+        });
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/confirm")
+            ->assertServiceUnavailable();
+
+        $this->assertDatabaseHas('hiring_interviews', [
+            'id' => $interviewId,
+            'status' => 'awaiting_admin_confirmation',
+            'confirmed_by_admin_id' => null,
+            'confirmed_at' => null,
+            'google_calendar_event_id' => null,
+            'meeting_url' => null,
+        ]);
+        $this->assertDatabaseMissing('hiring_request_events', [
+            'request_item_id' => $itemId,
+            'action' => 'interview_confirmed',
+        ]);
     }
 
     public function test_responsible_admin_can_accept_a_talent_counter_offer(): void

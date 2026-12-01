@@ -50,6 +50,8 @@ return [
             'model' => env('GEMINI_RESUME_PARSER_MODEL', 'gemini-3.8-flash'),
             'base_url' => env('GEMINI_RESUME_PARSER_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
             'timeout' => (int) env('GEMINI_RESUME_PARSER_TIMEOUT', 90),
+            'retry_attempts' => (int) env('GEMINI_RESUME_PARSER_RETRY_ATTEMPTS', 3),
+            'retry_delay_ms' => (int) env('GEMINI_RESUME_PARSER_RETRY_DELAY_MS', 250),
         ],
     ],
 

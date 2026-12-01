@@ -5,13 +5,18 @@ namespace Tests\Feature;
 use App\Http\Middleware\CheckApiKey;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\Countries\Domain\Models\Country;
+use App\Modules\V1\Notifications\Application\Notifications\PlatformNotification;
 use App\Modules\V1\Users\Domain\Models\User;
+use App\Modules\V1\Users\Domain\Models\UserDevice;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Modules\V1\Users\Infrastructure\Notifications\FirebaseCloudMessaging;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 class NotificationApiTest extends TestCase
@@ -76,6 +81,41 @@ class NotificationApiTest extends TestCase
     public function test_admin_notification_endpoints_are_available(): void
     {
         $this->assertNotificationEndpoints(PortalTypeEnum::ADMIN);
+    }
+
+    public function test_database_notification_survives_a_transient_fcm_failure(): void
+    {
+        config()->set('firebase.credentials', '/tmp/test-firebase-credentials.json');
+        $user = $this->user(PortalTypeEnum::TALENT);
+        UserDevice::query()->create([
+            'user_id' => $user->id,
+            'platform' => 'android',
+            'fcm_token' => 'temporary-failing-token',
+            'fcm_token_hash' => hash('sha256', 'temporary-failing-token'),
+        ]);
+        $this->mock(FirebaseCloudMessaging::class)
+            ->shouldReceive('send')
+            ->once()
+            ->andThrow(new RuntimeException('Temporary FCM outage.'));
+        Log::shouldReceive('warning')
+            ->once()
+            ->withArgs(fn (string $message, array $context): bool => $message === 'FCM push failed.'
+                && $context['user_id'] === $user->id
+                && $context['type'] === 'resilience_test');
+
+        $user->notifyNow(new PlatformNotification([
+            'type' => 'resilience_test',
+            'title' => 'notifications.resilience_test.title',
+            'body' => 'notifications.resilience_test.body',
+            'params' => [],
+            'target_id' => 123,
+        ]));
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $user->id,
+            'type' => 'resilience_test',
+        ]);
+        $this->assertDatabaseHas('user_devices', ['user_id' => $user->id]);
     }
 
     private function assertNotificationEndpoints(PortalTypeEnum $portal): void

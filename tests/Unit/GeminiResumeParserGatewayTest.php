@@ -23,6 +23,8 @@ class GeminiResumeParserGatewayTest extends TestCase
                 'model' => 'gemini-test-flash',
                 'base_url' => 'https://generativelanguage.test/v1beta',
                 'timeout' => 10,
+                'retry_attempts' => 3,
+                'retry_delay_ms' => 0,
             ],
         ]);
 
@@ -101,6 +103,38 @@ class GeminiResumeParserGatewayTest extends TestCase
         $this->expectException(ResumeParserUnavailableException::class);
 
         app(GeminiResumeParserGateway::class)->parse($this->resumePath);
+    }
+
+    public function test_it_retries_a_transient_provider_failure_then_returns_the_result(): void
+    {
+        Http::fake([
+            '*' => Http::sequence()
+                ->push(['error' => ['message' => 'Temporarily unavailable.']], 503)
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [['text' => json_encode($this->parsedResume(), JSON_THROW_ON_ERROR)]],
+                        ],
+                    ]],
+                ]),
+        ]);
+
+        $result = app(GeminiResumeParserGateway::class)->parse($this->resumePath);
+
+        $this->assertSame('Ahmed Wael', $result['full_name']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_it_does_not_retry_a_permanent_bad_request(): void
+    {
+        Http::fake(['*' => Http::response(['error' => ['message' => 'Invalid request.']], 400)]);
+
+        try {
+            app(GeminiResumeParserGateway::class)->parse($this->resumePath);
+            $this->fail('A permanent provider validation error must fail parsing.');
+        } catch (ResumeParsingFailedException) {
+            Http::assertSentCount(1);
+        }
     }
 
     public function test_it_requires_an_api_key(): void

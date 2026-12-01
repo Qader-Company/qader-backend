@@ -23,6 +23,9 @@ class DispatchDomainNotification implements ShouldQueue
 
     public int $tries = 3;
 
+    /** @var array<int, int> */
+    public array $backoff = [10, 30, 90];
+
     public function __construct(public readonly string $source, public readonly array $context)
     {
         $this->afterCommit();

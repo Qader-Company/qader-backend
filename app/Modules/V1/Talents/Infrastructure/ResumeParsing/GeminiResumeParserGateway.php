@@ -5,7 +5,10 @@ namespace App\Modules\V1\Talents\Infrastructure\ResumeParsing;
 use App\Modules\V1\Talents\Application\Contracts\ResumeParserGatewayInterface;
 use App\Modules\V1\Talents\Domain\Exceptions\ResumeParserUnavailableException;
 use App\Modules\V1\Talents\Domain\Exceptions\ResumeParsingFailedException;
+use Exception;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
@@ -28,6 +31,12 @@ class GeminiResumeParserGateway implements ResumeParserGatewayInterface
             $response = Http::acceptJson()
                 ->withHeader('x-goog-api-key', $apiKey)
                 ->timeout((int) config('services.gemini.resume_parser.timeout', 90))
+                ->retry(
+                    (int) config('services.gemini.resume_parser.retry_attempts', 3),
+                    (int) config('services.gemini.resume_parser.retry_delay_ms', 250),
+                    fn (Exception $exception, PendingRequest $request): bool => $this->isTransientFailure($exception),
+                    throw: false,
+                )
                 ->post($this->endpoint(), $this->payload($filePath));
         } catch (ConnectionException $exception) {
             $this->logFailure($exception);
@@ -197,6 +206,16 @@ PROMPT;
         }
 
         throw new ResumeParserUnavailableException(__('talents.resume_parser_unavailable'));
+    }
+
+    private function isTransientFailure(Exception $exception): bool
+    {
+        if ($exception instanceof ConnectionException) {
+            return true;
+        }
+
+        return $exception instanceof RequestException
+            && ($exception->response->status() === 429 || $exception->response->serverError());
     }
 
     private function logFailure(Throwable $exception): void

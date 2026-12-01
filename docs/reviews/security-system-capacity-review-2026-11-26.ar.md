@@ -14,7 +14,7 @@
 2. PHPUnit أصبح معزولًا على SQLite داخل خدمة Docker مستقلة ومحميًا بـSafety Guard.
 3. أوامر الصيانة وOTP الثابت محصوران في `local/testing`، وملفات Compose تفرض `production/testing` و`APP_DEBUG=false` بدل الاعتماد على ملف `.env` وحده.
 
-بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. أغلقت أيضًا مخاطر SVG وMIME spoofing وتسريب تفاصيل 404، وأضيفت Security Headers واختبارات CORS. الأولوية التالية هي سياسة سجلات API key، ثم الاختبارات الديناميكية والأداء.
+بدأ تنفيذ مصفوفة الصلاحيات بين الحسابات وWorkspaces وأغلقت أول فجوة مؤكدة في صلاحية التوكن بعد تعطيل الحساب. أغلقت أيضًا مخاطر SVG وMIME spoofing وتسريب تفاصيل 404، وأضيفت Security Headers واختبارات CORS، وحدود Retry/Timeout للتكاملات الخارجية والـQueue. الأولوية التالية هي اختبارات الأداء التدريجية ومراقبة Queue والتكاملات على بيئة النشر النهائية.
 
 ## 2. صورة المعمارية الحالية
 
@@ -147,7 +147,7 @@ docker compose -p qader-backend-local -f compose.yaml -f compose.local.yaml run 
 ```
 
 - تم تشغيل الحزمة كاملة داخل الخدمة المعزولة بنجاح: **93 اختبارًا و610 assertions**.
-- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال أصبح الإجمالي **140 اختبارًا و776 assertions**، ونجحت الحزمة كاملة داخل Docker.
+- بعد إضافة اختبارات البيئة وحدود الصلاحيات والرفع وطبقة HTTP الأمنية وسجل API Key والمصادقة ومنطق الأعمال والتكاملات أصبح الإجمالي **145 اختبارًا و798 assertions**، ونجحت الحزمة كاملة داخل Docker.
 - صحح اختبار الإشعارات ليطابق العقد الفعلي: إشعارات Talent وAdmin عامة لكل مستخدم، بينما إشعارات Client مرتبطة بعضوية Workspace ومسارها يحتوي معرفها.
 - لم تعد الاختبارات تقرأ أوتكتب قاعدة MySQL المحلية؛ الـSafety Guard يوقفها قبل migrations إذا لم تكن `testing + sqlite + :memory:`.
 
@@ -344,6 +344,28 @@ docker compose -p qader-backend-concurrency \
 
 المتبقي المتقدم: توسيع اختبارات MySQL لتغيير موعد المقابلة وCounter Offer، واختبار تعطل Queue أثناء Webhook. اختبارات SQLite العادية تظل مستقلة وسريعة، بينما حزمة MySQL تشغل فقط عند طلب اختبار Locks والتزامن.
 
+### SEC-14 — معالجة أولية مكتملة — Resilience للتكاملات الخارجية والـQueue
+
+المعالجة والاختبارات المنفذة:
+
+1. أضيفت حدود Timeout وConnect Timeout وإعادة محاولة قابلة للضبط لإرسال Firebase عبر متغيرات البيئة.
+2. يعاد إرسال FCM فقط عند رد صريح `429` أو`5xx`؛ لا يعاد تلقائيًا عند انقطاع الاتصال لأن نتيجة الإرسال غير معروفة وقد يؤدي التكرار إلى Push مزدوج.
+3. فشل جهاز FCM واحد لا يلغي إشعار قاعدة البيانات ولا يمنع إرسال الإشعار للأجهزة الأخرى، وثبت ذلك باختبار يحاكي تعطل المزود.
+4. أضيفت إعادة محاولة قابلة للضبط إلى Gemini Resume Parser عند انقطاع الاتصال أو`429` أو`5xx`، بينما أخطاء الطلب الدائمة مثل `400` تفشل مباشرة دون Retry غير مفيد.
+5. ثبت باختبار أن Gemini ينجح بعد تعطل مؤقت، وأن خطأ `400` ينفذ طلبًا واحدًا فقط.
+6. وحدت Jobs الحرجة الخاصة بـPayment Webhook وDomain Notifications وPlatform Notifications على ثلاث محاولات مع Backoff بقيم `10, 30, 90` ثانية.
+7. أضيف اختبار لتعطل Google Calendar أثناء تأكيد Hiring Interview، وثبت أن Transaction تعيد المقابلة إلى `awaiting_admin_confirmation` ولا تحفظ Meeting URL أوحدث تأكيد جزئيًا.
+8. لم تتغير أي Routes أوRequest/Response contracts ضمن هذه المعالجة.
+
+نتيجة التحقق: أضيفت **5 اختبارات و22 assertions** لحالات resilience، والحزمة كاملة **145 اختبارًا و798 assertions**.
+
+المتبقي التشغيلي:
+
+- مراقبة `failed_jobs` وعمر أقدم Job ونسب فشل كل مزود في بيئة النشر النهائية.
+- إضافة Alerting عند تكرار فشل Firebase أوGemini أوGoogle Calendar أوPayment Webhooks.
+- اختبار استئناف Webhook فاشل فعليًا عبر Worker/Queue على MySQL، وليس استدعاء Service فقط.
+- تحديد سياسة Dead-letter أوإعادة المعالجة اليدوية عند تجهيز بنية الإنتاج.
+
 ## 4. نقاط جيدة موجودة بالفعل
 
 - فصل Portal abilities داخل Sanctum.
@@ -384,7 +406,7 @@ docker compose -p qader-backend-concurrency \
 
 ### P1 — Business Logic
 
-الحالة: غطيت ثوابت الحالة والتكرار الموضحة في `SEC-13`، ثم اختبرت الاتصالات المتوازية فعليًا على MySQL للعروض وCheckout وWebhooks وJob Submissions.
+الحالة: غطيت ثوابت الحالة والتكرار الموضحة في `SEC-13`، ثم اختبرت الاتصالات المتوازية فعليًا على MySQL للعروض وCheckout وWebhooks وJob Submissions، وأضيفت سياسات Retry/Backoff الأساسية في `SEC-14`.
 
 المتبقي:
 
@@ -394,12 +416,12 @@ docker compose -p qader-backend-concurrency \
 
 ### P1 — Uploads وIntegrations
 
-الحالة: اكتملت الحماية الأساسية المحلية للأنواع والأحجام والتوقيعات وعزل التخزين كما هو موضح في `SEC-05`. ما يلي يظل مطلوبًا للتكاملات والفحص المتقدم:
+الحالة: اكتملت الحماية الأساسية المحلية للأنواع والأحجام والتوقيعات وعزل التخزين كما هو موضح في `SEC-05`، واكتملت معالجة Timeout/Retry/Rollback الأولية للتكاملات في `SEC-14`. ما يلي يظل مطلوبًا للفحص المتقدم والتشغيل:
 
 - MIME spoofing وملفات كبيرة وZIP bombs ووثائق تالفة.
 - SVG active content.
 - التأكد من عدم إظهار CV/Tax Card عبر Public Storage.
-- Timeout/retry/failure handling لـGemini وGoogle وFirebase.
+- مراقبة وAlerting واختبار فشل Worker طويل المدى لـGemini وGoogle وFirebase.
 - عدم تسجيل Service credentials أوTokens أوCV content في Logs.
 
 ### P1 — Security Configuration
@@ -477,7 +499,7 @@ FILESYSTEM_DISK=public
 
 ## 8. ترتيب التنفيذ المقترح
 
-1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 140 اختبارًا و776 assertions بنجاح.
+1. مكتمل: عزل PHPUnit نهائيًا وتشغيل 145 اختبارًا و798 assertions بنجاح.
 2. مكتمل: تحديث الاعتماديات المصابة؛ `composer audit` بلا تنبيهات.
 3. مكتمل في الكود وCompose: Maintenance وOTP حسب البيئة و`APP_DEBUG=false` إجباريًا في Testing/Production. يبقى التحقق بعد كل نشر وبناء Cache.
 4. منفذ للحدود عالية الخطورة: Authorization Matrix على Local؛ ما زالت التغطية الشاملة لكل Endpoint مطلوبة تدريجيًا.
