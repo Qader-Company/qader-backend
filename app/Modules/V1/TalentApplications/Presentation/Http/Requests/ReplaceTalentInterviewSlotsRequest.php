@@ -12,7 +12,7 @@ class ReplaceTalentInterviewSlotsRequest extends FormRequest
     {
         return [
             'meeting_url' => ['nullable', 'url:http,https', 'max:2048'],
-            'slots' => ['required', 'array', 'min:1', 'max:20'],
+            'slots' => ['required', 'array', 'min:2', 'max:20'],
             'slots.*.mode' => ['required', Rule::enum(InterviewModeEnum::class)],
             'slots.*.start' => ['required', 'date', 'after:now', 'distinct'],
             'slots.*.location' => ['nullable', 'required_if:slots.*.mode,offline', 'string', 'max:500'],

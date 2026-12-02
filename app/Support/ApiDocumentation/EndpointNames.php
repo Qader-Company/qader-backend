@@ -66,6 +66,10 @@ class EndpointNames
                 return 'Get Talent Evaluation';
             }
 
+            if (($parts[1] ?? '') === 'status') {
+                return 'Update Talent Profile Status';
+            }
+
             return $method === 'GET' ? 'Get Profile' : 'Update Profile';
         }
 

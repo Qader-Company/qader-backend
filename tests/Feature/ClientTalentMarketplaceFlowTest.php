@@ -143,6 +143,25 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             ->assertJsonMissingPath('data.cv');
     }
 
+    public function test_deactivated_talent_profile_is_hidden_from_marketplace(): void
+    {
+        $talent = $this->talent('deactivated-profile@example.test', true, true);
+        $talent->update(['is_profile_active' => false]);
+
+        $this->getJson($this->marketplaceUrl())
+            ->assertOk()
+            ->assertJsonCount(0, 'data.data');
+
+        $this->getJson($this->marketplaceUrl('/'.$talent->id))
+            ->assertNotFound();
+
+        $talent->update(['is_profile_active' => true]);
+
+        $this->getJson($this->marketplaceUrl())
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data');
+    }
+
     public function test_client_can_open_an_available_expert_opinion_after_payment(): void
     {
         $talent = $this->talent('expert-opinion@example.test', true, true);

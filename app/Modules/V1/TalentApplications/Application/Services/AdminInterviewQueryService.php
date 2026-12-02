@@ -110,7 +110,11 @@ class AdminInterviewQueryService
         if ($interview->status === InterviewStatusEnum::IN_PROGRESS && $has(AdminPermissionEnum::INTERVIEWS_MANAGE)) {
             $actions[] = 'complete';
         }
-        if ($interview->status === InterviewStatusEnum::COMPLETED && $has(AdminPermissionEnum::INTERVIEWS_EVALUATE)) {
+        if (
+            (bool) $interview->application->talent->is_profile_active
+            && $interview->status === InterviewStatusEnum::COMPLETED
+            && $has(AdminPermissionEnum::INTERVIEWS_EVALUATE)
+        ) {
             $actions[] = $interview->evaluation === null ? 'evaluate' : 'update_evaluation';
         }
         if (
@@ -119,6 +123,13 @@ class AdminInterviewQueryService
             && $has(AdminPermissionEnum::INTERVIEWS_DECIDE)
         ) {
             array_push($actions, 'accept', 'reject', 'schedule_another_interview');
+        }
+        if (
+            (bool) $interview->application->talent->is_profile_active
+            && $interview->status === InterviewStatusEnum::CANCELLED
+            && $has(AdminPermissionEnum::INTERVIEWS_DECIDE)
+        ) {
+            $actions[] = 'schedule_another_interview';
         }
 
         return $actions;

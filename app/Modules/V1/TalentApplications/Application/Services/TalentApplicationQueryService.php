@@ -5,6 +5,7 @@ namespace App\Modules\V1\TalentApplications\Application\Services;
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminPermissionEnum;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
+use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use App\Modules\V1\Users\Application\Services\UserAccessResolver;
 use App\Modules\V1\Users\Domain\Models\User;
@@ -38,7 +39,7 @@ class TalentApplicationQueryService
 
         $sortDirection = ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc';
         $applications = $filtered
-            ->with(['assignedAdmin.user'])
+            ->with(['assignedAdmin.user', 'talent:id,is_profile_active'])
             ->orderBy('submitted_at', $sortDirection)
             ->paginate($filters['per_page'] ?? 20);
 
@@ -49,6 +50,7 @@ class TalentApplicationQueryService
     {
         return TalentApplication::query()
             ->with([
+                'talent:id,is_profile_active',
                 'media',
                 'assignedAdmin.user',
                 'evaluation.tips',
@@ -104,6 +106,7 @@ class TalentApplicationQueryService
             : TalentApplicationStatusEnum::from($application->status);
         $assignedToActor = $application->assigned_admin_id !== null
             && (string) $application->assigned_admin_id === (string) $actor->getKey();
+        $profileIsActive = (bool) $application->talent?->is_profile_active;
         $actions = [];
 
         if (in_array($status, [TalentApplicationStatusEnum::SUBMITTED, TalentApplicationStatusEnum::UNDER_REVIEW], true)) {
@@ -115,20 +118,30 @@ class TalentApplicationQueryService
                 $actions[] = 'reassign';
             }
 
-            if ($has(AdminPermissionEnum::TALENT_APPLICATIONS_REVIEW) && ($application->assigned_admin_id === null || $assignedToActor)) {
+            if ($profileIsActive && $has(AdminPermissionEnum::TALENT_APPLICATIONS_REVIEW) && ($application->assigned_admin_id === null || $assignedToActor)) {
                 $actions[] = $application->evaluation === null ? 'evaluate' : 'update_evaluation';
             }
         }
 
-        if ($status === TalentApplicationStatusEnum::UNDER_REVIEW && $assignedToActor && $application->evaluation !== null && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
-            $actions[] = 'reject';
+        if ($profileIsActive && $status === TalentApplicationStatusEnum::UNDER_REVIEW && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
+            if ($application->evaluation !== null) {
+                $actions[] = 'reject';
+            }
             $actions[] = 'schedule_interview';
         }
 
-        // The talent rejected every slot, or every offered slot passed: the reviewer offers new times.
-        if ($status->isInterviewStage() && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)
-            && $application->loadMissing('interview.slots')->interview?->needsReplacementSlots()) {
-            $actions[] = 'offer_new_slots';
+        if ($profileIsActive && $status->isInterviewStage() && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
+            $interview = $application->loadMissing('interview.slots')->interview;
+
+            // No slot was selected (or all offered slots passed): replace slots on the same round.
+            if ($interview?->needsReplacementSlots()) {
+                $actions[] = 'offer_new_slots';
+            }
+
+            // A confirmed round passed without starting: create a new interview round.
+            if ($interview?->status === InterviewStatusEnum::CANCELLED) {
+                $actions[] = 'schedule_another_interview';
+            }
         }
 
         return $actions;

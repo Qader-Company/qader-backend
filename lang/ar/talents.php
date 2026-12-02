@@ -9,6 +9,8 @@ return [
     'profile' => [
         'skills_outside_professional_field' => 'يجب أن تنتمي كل المهارات المختارة إلى مجالك المهني.',
         'tools_outside_professional_field' => 'يجب أن تنتمي كل الأدوات المختارة إلى مجالك المهني.',
+        'status_updated' => 'تم تحديث حالة الملف الشخصي بنجاح.',
+        'inactive_for_evaluation' => 'هذا الملف الشخصي متوقف ولا يمكن تقييمه.',
     ],
     'application' => [
         'not_submitted' => 'لم يتم تقديم ملفك للمراجعة حتى الآن.',
@@ -18,6 +20,7 @@ return [
         'payment_required' => 'يجب إتمام الدفع لعرض تقييمك.',
     ],
     'review' => [
+        'minimum_interview_slots' => 'يجب تحديد موعدين على الأقل للمقابلة.',
         'invalid_applications' => 'طلب واحد أو أكثر من الطلبات المحددة غير صالح.',
         'assigned_to_another_reviewer' => 'الطلب معين لمراجع آخر. يجب إعادة تعيينه قبل بدء التقييم.',
         'evaluation_not_editable' => 'لم يعد من الممكن تعديل هذا التقييم.',

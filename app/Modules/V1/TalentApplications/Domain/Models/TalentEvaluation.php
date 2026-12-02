@@ -50,13 +50,15 @@ class TalentEvaluation extends Model
         return $this->hasMany(EvaluationTip::class, 'evaluation_id')->orderBy('display_order');
     }
 
-    public function averageRating(): float
+    public function averageRating(): ?float
     {
-        return round((
-            $this->technical_skills_rating
-            + $this->communication_skills_rating
-            + $this->problem_solving_rating
-            + $this->soft_skills_rating
-        ) / 4, 2);
+        $ratings = collect([
+            $this->technical_skills_rating,
+            $this->communication_skills_rating,
+            $this->problem_solving_rating,
+            $this->soft_skills_rating,
+        ])->filter(static fn (?int $rating): bool => $rating !== null);
+
+        return $ratings->isEmpty() ? null : round($ratings->average(), 2);
     }
 }

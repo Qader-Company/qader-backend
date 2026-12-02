@@ -77,6 +77,29 @@ class TalentEvaluationReadTest extends TestCase
             ->assertJsonPath('message', __('talents.evaluation.not_available'));
     }
 
+    public function test_talent_can_deactivate_and_reactivate_the_profile_without_disabling_the_account(): void
+    {
+        $user = $this->createTalentUser('profile-status@example.test');
+        $talent = Talent::query()->create(['user_id' => $user->id]);
+        Sanctum::actingAs($user, ['access', 'talent']);
+
+        $this->patchJson('/api/v1/talent/profile/status', ['is_profile_active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.is_profile_active', false);
+
+        $this->assertFalse($talent->refresh()->is_profile_active);
+        $this->assertTrue($user->refresh()->is_active);
+        $this->getJson('/api/v1/talent/profile')
+            ->assertOk()
+            ->assertJsonPath('data.is_profile_active', false);
+
+        $this->patchJson('/api/v1/talent/profile/status', ['is_profile_active' => true])
+            ->assertOk()
+            ->assertJsonPath('data.is_profile_active', true);
+
+        $this->assertTrue($talent->refresh()->is_profile_active);
+    }
+
     /** @return array{User, Talent, TalentApplication} */
     private function createEvaluatedTalent(): array
     {

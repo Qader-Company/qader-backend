@@ -242,6 +242,7 @@ class TalentMarketplaceService
     public function eligibleQuery(): Builder
     {
         return Talent::query()
+            ->where('is_profile_active', true)
             ->whereHas('user', fn (Builder $query) => $query->where('is_active', true))
             ->whereHas('applications', fn (Builder $query) => $query
                 ->where('status', TalentApplicationStatusEnum::ACCEPTED->value))

@@ -21,6 +21,7 @@ class TalentProfileResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'is_profile_active' => $this->is_profile_active,
             'evaluation_is_available' => $this->evaluationIsAvailable,
             'sections' => collect($this->progress['steps'])
                 ->map(fn (array $step): array => [

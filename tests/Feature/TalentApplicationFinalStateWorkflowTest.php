@@ -51,13 +51,17 @@ class TalentApplicationFinalStateWorkflowTest extends TestCase
         $interview = $review->scheduleInterview($application->id, [
             'type' => 'technical',
             'interviewer_admin_ids' => [$admin->id],
-            'slots' => [['mode' => 'online', 'start' => $start->toISOString()]],
+            'slots' => [
+                ['mode' => 'online', 'start' => $start->toISOString()],
+                ['mode' => 'online', 'start' => $start->copy()->addHours(2)->toISOString()],
+            ],
         ], $admin);
         $slot = $interview->slots->firstOrFail();
         app(TalentInterviewWorkflow::class)->selectSlot($talent->load('user'), $slot->id);
 
         Carbon::setTestNow($start);
-        $inProgress = app(InterviewStateSynchronizer::class)->synchronize($interview);
+        $workflow = app(AdminInterviewWorkflow::class);
+        $inProgress = $workflow->start($interview->id, $admin);
         $this->assertSame(InterviewStatusEnum::IN_PROGRESS, $inProgress->status);
         $this->assertDatabaseHas('talent_application_events', [
             'application_id' => $application->id,
@@ -69,7 +73,6 @@ class TalentApplicationFinalStateWorkflowTest extends TestCase
         $completed = app(InterviewStateSynchronizer::class)->synchronize($interview);
         $this->assertSame(InterviewStatusEnum::COMPLETED, $completed->status);
 
-        $workflow = app(AdminInterviewWorkflow::class);
         try {
             $workflow->saveEvaluation($interview->id, [
                 'technical_skills_rating' => 5,

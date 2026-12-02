@@ -66,6 +66,7 @@ class AdminInterviewWorkflow
             $interview = Interview::query()->with('selectedSlot')->lockForUpdate()->findOrFail($interviewId);
             $interview = $this->synchronizer->synchronizeLocked($interview);
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($interview->application_id);
+            $this->ensureProfileIsActive($application);
             $this->ensureResponsibleAdmin($application, $actor);
             if (
                 $interview->status !== InterviewStatusEnum::COMPLETED
@@ -142,6 +143,13 @@ class AdminInterviewWorkflow
     {
         if ((string) $application->assigned_admin_id !== (string) $actor->getKey()) {
             throw new ConflictHttpException(__('talents.interview.responsible_admin_required'));
+        }
+    }
+
+    private function ensureProfileIsActive(TalentApplication $application): void
+    {
+        if (! (bool) $application->talent()->value('is_profile_active')) {
+            throw new ConflictHttpException(__('talents.profile.inactive_for_evaluation'));
         }
     }
 }

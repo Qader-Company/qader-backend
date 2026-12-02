@@ -4,7 +4,9 @@ namespace App\Modules\V1\TalentApplications\Application\Services;
 
 use App\Modules\V1\TalentApplications\Domain\Models\Interview;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplicationEvent;
+use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewSlotStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewStatusEnum;
+use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use Illuminate\Support\Facades\DB;
 
 class InterviewStateSynchronizer
@@ -54,12 +56,18 @@ class InterviewStateSynchronizer
         }
 
         $now = now();
-        if ($interview->status === InterviewStatusEnum::CONFIRMED && $now->greaterThanOrEqualTo($slot->starts_at)) {
+        if ($interview->status === InterviewStatusEnum::CONFIRMED && $now->greaterThanOrEqualTo($slot->ends_at)) {
+            $slot->update(['status' => InterviewSlotStatusEnum::CANCELLED]);
             $interview->update([
-                'status' => InterviewStatusEnum::IN_PROGRESS,
-                'started_at' => $slot->starts_at,
+                'status' => InterviewStatusEnum::CANCELLED,
             ]);
-            $this->event($interview, 'interview_started');
+            $interview->application->update([
+                'status' => TalentApplicationStatusEnum::INTERVIEW_REQUIRED,
+            ]);
+            $this->event($interview, 'interview_cancelled', [
+                'reason' => 'missed_start',
+                'slot_id' => $slot->id,
+            ]);
         }
 
         if ($interview->status === InterviewStatusEnum::IN_PROGRESS && $now->greaterThanOrEqualTo($slot->ends_at)) {
@@ -79,7 +87,7 @@ class InterviewStateSynchronizer
         ]);
     }
 
-    private function event(Interview $interview, string $action): void
+    private function event(Interview $interview, string $action, array $data = []): void
     {
         TalentApplicationEvent::query()->create([
             'application_id' => $interview->application_id,
@@ -89,6 +97,7 @@ class InterviewStateSynchronizer
                 'interview_id' => $interview->id,
                 'round_number' => $interview->round_number,
                 'transition_source' => 'automatic',
+                ...$data,
             ],
             'created_at' => now(),
         ]);

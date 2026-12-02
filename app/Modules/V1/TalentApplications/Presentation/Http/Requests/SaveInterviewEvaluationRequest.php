@@ -14,14 +14,14 @@ class SaveInterviewEvaluationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'technical_skills_rating' => ['required', 'integer', 'between:1,5'],
-            'communication_skills_rating' => ['required', 'integer', 'between:1,5'],
-            'problem_solving_rating' => ['required', 'integer', 'between:1,5'],
-            'soft_skills_rating' => ['required', 'integer', 'between:1,5'],
+            'technical_skills_rating' => ['nullable', 'integer', 'between:1,5'],
+            'communication_skills_rating' => ['nullable', 'integer', 'between:1,5'],
+            'problem_solving_rating' => ['nullable', 'integer', 'between:1,5'],
+            'soft_skills_rating' => ['nullable', 'integer', 'between:1,5'],
             'hr_report' => ['nullable', 'string', 'max:10000'],
             'technical_report' => ['nullable', 'string', 'max:10000'],
             'psychology_report' => ['nullable', 'string', 'max:10000'],
-            'final_feedback' => ['required', 'string', 'max:10000'],
+            'final_feedback' => ['nullable', 'string', 'max:10000'],
         ];
     }
 }

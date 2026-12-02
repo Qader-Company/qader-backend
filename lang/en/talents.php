@@ -9,6 +9,8 @@ return [
     'profile' => [
         'skills_outside_professional_field' => 'All selected skills must belong to your professional field.',
         'tools_outside_professional_field' => 'All selected tools must belong to your professional field.',
+        'status_updated' => 'Profile status updated successfully.',
+        'inactive_for_evaluation' => 'This talent profile is deactivated and cannot be evaluated.',
     ],
     'application' => [
         'not_submitted' => 'No application has been submitted yet.',
@@ -18,6 +20,7 @@ return [
         'payment_required' => 'Payment is required to view your evaluation.',
     ],
     'review' => [
+        'minimum_interview_slots' => 'At least two interview time slots are required.',
         'invalid_applications' => 'One or more selected applications are invalid.',
         'assigned_to_another_reviewer' => 'This application is assigned to another reviewer. Reassign it before evaluating.',
         'evaluation_not_editable' => 'The evaluation can no longer be changed.',

@@ -15,11 +15,16 @@ class SaveTalentEvaluationRequest extends FormRequest
 
     public function rules(): array
     {
+        return self::evaluationRules();
+    }
+
+    public static function evaluationRules(): array
+    {
         return [
-            'technical_skills_rating' => ['required', 'integer', 'between:1,5'],
-            'communication_skills_rating' => ['required', 'integer', 'between:1,5'],
-            'problem_solving_rating' => ['required', 'integer', 'between:1,5'],
-            'soft_skills_rating' => ['required', 'integer', 'between:1,5'],
+            'technical_skills_rating' => ['nullable', 'integer', 'between:1,5'],
+            'communication_skills_rating' => ['nullable', 'integer', 'between:1,5'],
+            'problem_solving_rating' => ['nullable', 'integer', 'between:1,5'],
+            'soft_skills_rating' => ['nullable', 'integer', 'between:1,5'],
             'recommended_salary_min' => ['nullable', 'required_with:recommended_salary_max,currency_id', 'numeric', 'min:0', 'lte:recommended_salary_max'],
             'recommended_salary_max' => ['nullable', 'required_with:recommended_salary_min,currency_id', 'numeric', 'min:0', 'gte:recommended_salary_min'],
             'currency_id' => [

@@ -35,18 +35,22 @@ class InterviewEvaluation extends Model
         return $this->belongsTo(Admin::class, 'evaluator_admin_id');
     }
 
-    public function averageRating(): float
+    public function averageRating(): ?float
     {
-        return round((
-            $this->technical_skills_rating
-            + $this->communication_skills_rating
-            + $this->problem_solving_rating
-            + $this->soft_skills_rating
-        ) / 4, 2);
+        $ratings = collect([
+            $this->technical_skills_rating,
+            $this->communication_skills_rating,
+            $this->problem_solving_rating,
+            $this->soft_skills_rating,
+        ])->filter(static fn (?int $rating): bool => $rating !== null);
+
+        return $ratings->isEmpty() ? null : round($ratings->average(), 2);
     }
 
-    public function overallScore(): int
+    public function overallScore(): ?int
     {
-        return (int) round(($this->averageRating() / 5) * 100);
+        $average = $this->averageRating();
+
+        return $average === null ? null : (int) round(($average / 5) * 100);
     }
 }

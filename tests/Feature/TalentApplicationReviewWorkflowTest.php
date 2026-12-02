@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\V1\AccessControl\Domain\Models\Role;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationReviewWorkflow;
+use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQueryService;
 use App\Modules\V1\TalentApplications\Domain\Exceptions\InterviewScheduleConflictException;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
@@ -14,6 +15,7 @@ use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
 class TalentApplicationReviewWorkflowTest extends TestCase
@@ -62,6 +64,27 @@ class TalentApplicationReviewWorkflowTest extends TestCase
         $this->assertSame($this->reviewer->id, $application->review_decided_by_admin_id);
     }
 
+    public function test_deactivated_profile_cannot_start_or_continue_evaluation(): void
+    {
+        $application = $this->createTalentApplication();
+        $application->talent()->update(['is_profile_active' => false]);
+
+        try {
+            $this->workflow->startReview($application->id, $this->reviewer);
+            $this->fail('A deactivated talent profile started a review.');
+        } catch (ConflictHttpException $exception) {
+            $this->assertSame(__('talents.profile.inactive_for_evaluation'), $exception->getMessage());
+        }
+
+        $application->talent()->update(['is_profile_active' => true]);
+        $this->workflow->startReview($application->id, $this->reviewer);
+        $application->talent()->update(['is_profile_active' => false]);
+
+        $this->expectException(ConflictHttpException::class);
+        $this->expectExceptionMessage(__('talents.profile.inactive_for_evaluation'));
+        $this->saveCompleteEvaluation($application);
+    }
+
     public function test_complete_evaluation_can_be_rejected_with_calculated_reapply_date(): void
     {
         $application = $this->createTalentApplication();
@@ -89,7 +112,10 @@ class TalentApplicationReviewWorkflowTest extends TestCase
         $this->workflow->scheduleInterview($first->id, [
             'type' => 'technical',
             'interviewer_admin_ids' => [$this->reviewer->id],
-            'slots' => [['mode' => 'online', 'start' => $start->toISOString()]],
+            'slots' => [
+                ['mode' => 'online', 'start' => $start->toISOString()],
+                ['mode' => 'online', 'start' => $start->copy()->addHours(2)->toISOString()],
+            ],
         ], $this->reviewer);
 
         $second = $this->createTalentApplication();
@@ -99,8 +125,80 @@ class TalentApplicationReviewWorkflowTest extends TestCase
         $this->workflow->scheduleInterview($second->id, [
             'type' => 'technical',
             'interviewer_admin_ids' => [$this->reviewer->id],
-            'slots' => [['mode' => 'online', 'start' => $start->copy()->addMinutes(30)->toISOString()]],
+            'slots' => [
+                ['mode' => 'online', 'start' => $start->copy()->addMinutes(30)->toISOString()],
+                ['mode' => 'online', 'start' => $start->copy()->addHours(4)->toISOString()],
+            ],
         ], $this->reviewer);
+    }
+
+    public function test_scheduling_creates_the_application_evaluation_atomically(): void
+    {
+        $application = $this->createTalentApplication();
+        $this->workflow->startReview($application->id, $this->reviewer);
+        $start = now()->addDay()->startOfHour();
+
+        $interview = $this->workflow->scheduleInterview($application->id, [
+            'technical_skills_rating' => 4,
+            'hr_report' => 'Suitable for the next evaluation stage.',
+            'type' => 'technical',
+            'interviewer_admin_ids' => [$this->reviewer->id],
+            'slots' => [
+                ['mode' => 'online', 'start' => $start->toISOString()],
+                ['mode' => 'online', 'start' => $start->copy()->addHours(2)->toISOString()],
+            ],
+        ], $this->reviewer);
+
+        $this->assertDatabaseHas('talent_evaluations', [
+            'application_id' => $application->id,
+            'evaluator_admin_id' => $this->reviewer->id,
+            'technical_skills_rating' => 4,
+            'communication_skills_rating' => null,
+            'hr_report' => 'Suitable for the next evaluation stage.',
+        ]);
+        $this->assertCount(2, $interview->slots);
+    }
+
+    public function test_schedule_action_is_available_before_saving_an_evaluation(): void
+    {
+        $application = $this->createTalentApplication();
+        $application = $this->workflow->startReview($application->id, $this->reviewer)
+            ->load(['talent', 'evaluation']);
+
+        $actions = app(TalentApplicationQueryService::class)->availableActions(
+            $application,
+            $this->reviewer->user,
+            $this->reviewer,
+        );
+
+        $this->assertContains('schedule_interview', $actions);
+        $this->assertNotContains('reject', $actions);
+    }
+
+    public function test_scheduling_rejects_fewer_than_two_slots_before_creating_evaluation(): void
+    {
+        $application = $this->createTalentApplication();
+        $this->workflow->startReview($application->id, $this->reviewer);
+
+        try {
+            $this->workflow->scheduleInterview($application->id, [
+                'type' => 'technical',
+                'interviewer_admin_ids' => [$this->reviewer->id],
+                'slots' => [[
+                    'mode' => 'online',
+                    'start' => now()->addDay()->startOfHour()->toISOString(),
+                ]],
+            ], $this->reviewer);
+            $this->fail('An interview was scheduled with fewer than two slots.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertSame(
+                [__('talents.review.minimum_interview_slots')],
+                $exception->errors()['slots'],
+            );
+        }
+
+        $this->assertDatabaseMissing('talent_evaluations', ['application_id' => $application->id]);
+        $this->assertDatabaseMissing('interviews', ['application_id' => $application->id]);
     }
 
     private function createReviewer(string $email): Admin

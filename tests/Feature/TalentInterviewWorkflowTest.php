@@ -6,6 +6,7 @@ use App\Modules\V1\AccessControl\Domain\Models\Role;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Application\Contracts\InterviewCalendarGatewayInterface;
 use App\Modules\V1\TalentApplications\Application\Data\CalendarMeetingData;
+use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationReviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\TalentInterviewWorkflow;
 use App\Modules\V1\TalentApplications\Domain\Models\Interview;
@@ -128,17 +129,23 @@ class TalentInterviewWorkflowTest extends TestCase
         $this->assertTrue($interview->needsReplacementSlots());
 
         $replacement = $this->adminWorkflow->replaceInterviewSlots($interview->application_id, [
-            'slots' => [[
-                'mode' => 'online',
-                'start' => now()->addDays(3)->startOfHour()->toISOString(),
-            ]],
+            'slots' => [
+                [
+                    'mode' => 'online',
+                    'start' => now()->addDays(3)->startOfHour()->toISOString(),
+                ],
+                [
+                    'mode' => 'online',
+                    'start' => now()->addDays(3)->startOfHour()->addHours(2)->toISOString(),
+                ],
+            ],
         ], $this->reviewer);
 
         $this->assertSame(InterviewStatusEnum::AWAITING_SLOT_SELECTION, $replacement->status);
         $this->assertSame(2, $replacement->slots()
             ->where('status', InterviewSlotStatusEnum::EXPIRED->value)
             ->count());
-        $this->assertSame(1, $replacement->slots()
+        $this->assertSame(2, $replacement->slots()
             ->where('status', InterviewSlotStatusEnum::AVAILABLE->value)
             ->count());
     }
@@ -200,6 +207,49 @@ class TalentInterviewWorkflowTest extends TestCase
 
         $this->expectException(ConflictHttpException::class);
         $this->talentWorkflow->cancelConfirmedSlot($talent);
+    }
+
+    public function test_a_confirmed_interview_that_passes_without_starting_is_cancelled_and_can_be_rescheduled(): void
+    {
+        [$talent, $interview] = $this->createScheduledInterview();
+        $selected = $interview->slots->firstOrFail();
+        $confirmed = $this->talentWorkflow->selectSlot($talent, $selected->id);
+        $selected->update([
+            'starts_at' => now()->subHours(2),
+            'ends_at' => now()->subHour(),
+        ]);
+
+        $cancelled = app(InterviewStateSynchronizer::class)->synchronize($confirmed);
+
+        $this->assertSame(InterviewStatusEnum::CANCELLED, $cancelled->status);
+        $this->assertSame('calendar-event-1', $cancelled->google_calendar_event_id);
+        $this->assertSame('https://meet.google.com/demo-room', $cancelled->meeting_url);
+        $this->assertDatabaseHas('interview_slots', [
+            'id' => $selected->id,
+            'status' => InterviewSlotStatusEnum::CANCELLED->value,
+        ]);
+        $this->assertDatabaseHas('talent_applications', [
+            'id' => $interview->application_id,
+            'status' => TalentApplicationStatusEnum::INTERVIEW_REQUIRED->value,
+        ]);
+        $this->assertDatabaseHas('talent_application_events', [
+            'application_id' => $interview->application_id,
+            'action' => 'interview_cancelled',
+        ]);
+
+        $nextStart = now()->addDays(2)->startOfHour();
+        $nextRound = $this->adminWorkflow->scheduleInterview($interview->application_id, [
+            'type' => 'technical',
+            'interviewer_admin_ids' => [$this->reviewer->id],
+            'slots' => [
+                ['mode' => 'online', 'start' => $nextStart->toISOString()],
+                ['mode' => 'online', 'start' => $nextStart->copy()->addHours(2)->toISOString()],
+            ],
+        ], $this->reviewer);
+
+        $this->assertSame(2, $nextRound->round_number);
+        $this->assertSame(InterviewStatusEnum::AWAITING_SLOT_SELECTION, $nextRound->status);
+        $this->assertCount(2, $nextRound->slots);
     }
 
     /** @return array{Talent, Interview} */
@@ -268,10 +318,16 @@ class TalentInterviewWorkflowTest extends TestCase
     private function offerReplacementSlot(Interview $interview, int $daysFromNow): void
     {
         $this->adminWorkflow->replaceInterviewSlots($interview->application_id, [
-            'slots' => [[
-                'mode' => 'online',
-                'start' => now()->addDays($daysFromNow)->startOfHour()->toISOString(),
-            ]],
+            'slots' => [
+                [
+                    'mode' => 'online',
+                    'start' => now()->addDays($daysFromNow)->startOfHour()->toISOString(),
+                ],
+                [
+                    'mode' => 'online',
+                    'start' => now()->addDays($daysFromNow)->startOfHour()->addHours(2)->toISOString(),
+                ],
+            ],
         ], $this->reviewer);
     }
 }

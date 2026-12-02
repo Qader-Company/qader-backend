@@ -26,6 +26,23 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class TalentApplicationReviewWorkflow
 {
+    private const EVALUATION_FIELDS = [
+        'technical_skills_rating',
+        'communication_skills_rating',
+        'problem_solving_rating',
+        'soft_skills_rating',
+        'recommended_salary_min',
+        'recommended_salary_max',
+        'currency_id',
+        'hr_report',
+        'technical_report',
+        'psychology_report',
+    ];
+
+    public function __construct(
+        private readonly InterviewStateSynchronizer $interviewSynchronizer,
+    ) {}
+
     /** @param array<int, int> $applicationIds */
     public function assignReviewer(array $applicationIds, int $reviewerAdminId, Admin $actor): void
     {
@@ -58,6 +75,7 @@ class TalentApplicationReviewWorkflow
     {
         return DB::transaction(function () use ($applicationId, $actor): TalentApplication {
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
+            $this->ensureProfileIsActive($application);
             $this->ensureReviewIsOpen($application);
 
             if ($application->assigned_admin_id !== null && ! $this->isAssignedTo($application, $actor)) {
@@ -82,42 +100,14 @@ class TalentApplicationReviewWorkflow
     {
         return DB::transaction(function () use ($applicationId, $data, $actor): TalentEvaluation {
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
+            $this->ensureProfileIsActive($application);
             $this->ensureCurrentReviewer($application, $actor);
 
             if ($this->status($application) !== TalentApplicationStatusEnum::UNDER_REVIEW) {
                 throw new ConflictHttpException(__('talents.review.evaluation_not_editable'));
             }
 
-            $evaluation = TalentEvaluation::query()->updateOrCreate(
-                ['application_id' => $application->id],
-                [
-                    'evaluator_admin_id' => $actor->id,
-                    ...Arr::only($data, [
-                        'technical_skills_rating',
-                        'communication_skills_rating',
-                        'problem_solving_rating',
-                        'soft_skills_rating',
-                    ]),
-                    'recommended_salary_min' => $data['recommended_salary_min'] ?? null,
-                    'recommended_salary_max' => $data['recommended_salary_max'] ?? null,
-                    'currency_id' => $data['currency_id'] ?? null,
-                    'hr_report' => $data['hr_report'] ?? null,
-                    'technical_report' => $data['technical_report'] ?? null,
-                    'psychology_report' => $data['psychology_report'] ?? null,
-                ],
-            );
-
-            $evaluation->tips()->delete();
-            foreach ($data['tips'] ?? [] as $index => $tip) {
-                $evaluation->tips()->create([
-                    ...$tip,
-                    'display_order' => $index,
-                ]);
-            }
-
-            $this->recordEvent($application, $actor, 'evaluation_saved');
-
-            return $evaluation->load(['tips', 'currency.translations', 'evaluator.user']);
+            return $this->persistEvaluation($application, $data, $actor);
         });
     }
 
@@ -166,13 +156,19 @@ class TalentApplicationReviewWorkflow
     public function scheduleInterview(int $applicationId, array $data, Admin $actor): Interview
     {
         return DB::transaction(function () use ($applicationId, $data, $actor): Interview {
+            $this->ensureMinimumSlots($data);
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
+            $this->ensureProfileIsActive($application);
             $status = $this->status($application);
             if ($status === TalentApplicationStatusEnum::UNDER_REVIEW) {
+                $this->ensureCurrentReviewer($application, $actor);
+                if (! $application->evaluation()->exists() || $this->containsEvaluationData($data)) {
+                    $this->persistEvaluation($application, $data, $actor);
+                }
                 $this->ensureDecisionAllowed($application, $actor);
                 $roundNumber = 1;
             } elseif ($status->isInterviewStage()) {
-                $lastInterview = $this->ensureInterviewDecisionAllowed($application, $actor);
+                $lastInterview = $this->ensureAnotherInterviewCanBeScheduled($application, $actor);
                 $roundNumber = $lastInterview->round_number + 1;
             } else {
                 throw new ConflictHttpException(__('talents.review.interview_schedule_not_allowed'));
@@ -281,6 +277,7 @@ class TalentApplicationReviewWorkflow
     public function replaceInterviewSlots(int $applicationId, array $data, Admin $actor): Interview
     {
         return DB::transaction(function () use ($applicationId, $data, $actor): Interview {
+            $this->ensureMinimumSlots($data);
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
             $this->ensureCurrentReviewer($application, $actor);
 
@@ -437,6 +434,55 @@ class TalentApplicationReviewWorkflow
         }
     }
 
+    private function ensureProfileIsActive(TalentApplication $application): void
+    {
+        if (! (bool) $application->talent()->value('is_profile_active')) {
+            throw new ConflictHttpException(__('talents.profile.inactive_for_evaluation'));
+        }
+    }
+
+    private function persistEvaluation(
+        TalentApplication $application,
+        array $data,
+        Admin $actor,
+    ): TalentEvaluation {
+        $evaluation = TalentEvaluation::query()->updateOrCreate(
+            ['application_id' => $application->id],
+            [
+                'evaluator_admin_id' => $actor->id,
+                ...Arr::only($data, self::EVALUATION_FIELDS),
+            ],
+        );
+
+        if (array_key_exists('tips', $data)) {
+            $evaluation->tips()->delete();
+            foreach ($data['tips'] ?? [] as $index => $tip) {
+                $evaluation->tips()->create([
+                    ...$tip,
+                    'display_order' => $index,
+                ]);
+            }
+        }
+
+        $this->recordEvent($application, $actor, 'evaluation_saved');
+
+        return $evaluation->load(['tips', 'currency.translations', 'evaluator.user']);
+    }
+
+    private function containsEvaluationData(array $data): bool
+    {
+        return Arr::hasAny($data, [...self::EVALUATION_FIELDS, 'tips']);
+    }
+
+    private function ensureMinimumSlots(array $data): void
+    {
+        if (count($data['slots'] ?? []) < 2) {
+            throw ValidationException::withMessages([
+                'slots' => [__('talents.review.minimum_interview_slots')],
+            ]);
+        }
+    }
+
     private function isAssignedTo(TalentApplication $application, Admin $admin): bool
     {
         return $application->assigned_admin_id !== null
@@ -477,6 +523,37 @@ class TalentApplicationReviewWorkflow
         if (
             $interview === null
             || $interview->status !== InterviewStatusEnum::COMPLETED
+            || $interview->evaluation === null
+        ) {
+            throw new ConflictHttpException(__('talents.review.interview_evaluation_required'));
+        }
+
+        return $interview;
+    }
+
+    private function ensureAnotherInterviewCanBeScheduled(
+        TalentApplication $application,
+        Admin $actor,
+    ): Interview {
+        $this->ensureCurrentReviewer($application, $actor);
+
+        $interview = $application->interviews()
+            ->with(['application', 'selectedSlot', 'evaluation'])
+            ->latest('round_number')
+            ->lockForUpdate()
+            ->first();
+
+        if ($interview === null) {
+            throw new ConflictHttpException(__('talents.review.interview_schedule_not_allowed'));
+        }
+
+        $interview = $this->interviewSynchronizer->synchronizeLocked($interview);
+        if ($interview->status === InterviewStatusEnum::CANCELLED) {
+            return $interview;
+        }
+
+        if (
+            $interview->status !== InterviewStatusEnum::COMPLETED
             || $interview->evaluation === null
         ) {
             throw new ConflictHttpException(__('talents.review.interview_evaluation_required'));
