@@ -44,6 +44,7 @@ class PortalExports
 
                         $operation = self::withAuthenticationVariables($uri, $operation);
                         $operation = self::withStableRequestExamples($uri, $method, $operation);
+                        $operation = self::withTalentOnboardingCvDocumentation($uri, $method, $operation);
                         $operation = self::withNamedResponseExamples($operation);
 
                         if (empty($operation['responses'])) {
@@ -372,6 +373,75 @@ class PortalExports
                     $operation['responses'][$code]['description'] = implode(' | ', array_keys($examples));
                 }
             }
+        }
+
+        return $operation;
+    }
+
+    private static function withTalentOnboardingCvDocumentation(
+        string $uri,
+        string $method,
+        array $operation,
+    ): array {
+        if ($uri === '/api/v1/talent/onboarding/personal-information' && $method === 'post') {
+            foreach ($operation['requestBody']['content'] ?? [] as &$content) {
+                if (! isset($content['schema']['properties']['cv'])) {
+                    continue;
+                }
+
+                $content['schema']['properties']['cv']['description'] = 'Required only when the talent has no saved CV. Omit it to keep the existing CV, or upload a new file to replace it.';
+                $content['schema']['required'] = array_values(array_filter(
+                    $content['schema']['required'] ?? [],
+                    static fn (string $field): bool => $field !== 'cv',
+                ));
+            }
+            unset($content);
+        }
+
+        if ($uri === '/api/v1/talent/onboarding' && $method === 'get') {
+            $operation['responses']['200'] = [
+                'description' => 'Onboarding state including the saved CV metadata.',
+                'content' => [
+                    'application/json' => [
+                        'example' => [
+                            'success' => true,
+                            'data' => [
+                                'talent_id' => 1,
+                                'current_step' => 'skills-and-experiences',
+                                'required_steps_completed' => false,
+                                'completion_percentage' => 33,
+                                'steps' => [[
+                                    'key' => 'personal-information',
+                                    'route_name' => 'personal-information',
+                                    'required' => true,
+                                    'status' => 'completed',
+                                    'status_label' => 'Completed',
+                                    'visible_fields' => ['professional_field_id', 'full_name', 'cv'],
+                                    'required_fields' => ['professional_field_id', 'full_name', 'cv'],
+                                    'conditional_required_fields' => [],
+                                    'missing_fields' => [],
+                                    'data' => [
+                                        'professional_field' => [
+                                            'id' => 1,
+                                            'name' => 'Software Development',
+                                        ],
+                                        'full_name' => 'Ahmed Hassan',
+                                        'email' => 'ahmed@example.com',
+                                        'cv' => [
+                                            'id' => 15,
+                                            'name' => 'ahmed-resume',
+                                            'file_name' => 'ahmed-resume.pdf',
+                                            'mime_type' => 'application/pdf',
+                                            'size' => 245760,
+                                            'download_url' => 'http://localhost:8000/api/v1/talent/profile/media/15/download',
+                                        ],
+                                    ],
+                                ]],
+                            ],
+                        ],
+                    ],
+                ],
+            ];
         }
 
         return $operation;

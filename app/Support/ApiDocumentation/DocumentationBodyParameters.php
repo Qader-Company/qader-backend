@@ -48,8 +48,28 @@ class DocumentationBodyParameters extends GetFromFormRequest
         $this->applyWorkspaceExamples($endpointData, $parameters);
         $this->applyHiringRequestExamples($endpointData, $parameters);
         $this->applyContractTypeExamples($endpointData, $parameters);
+        $this->applyTalentOnboardingExamples($endpointData, $parameters);
 
         return $parameters;
+    }
+
+    private function applyTalentOnboardingExamples(
+        ExtractedEndpointData $endpointData,
+        ?array &$parameters,
+    ): void {
+        if (
+            $parameters === null
+            || ! str_ends_with(
+                $endpointData->route->uri(),
+                'api/v1/talent/onboarding/{step}',
+            )
+            || ! isset($parameters['cv'])
+        ) {
+            return;
+        }
+
+        $parameters['cv']['required'] = false;
+        $parameters['cv']['description'] = 'Required only when the talent has no saved CV. Omit it to keep the existing CV, or upload a new file to replace it.';
     }
 
     protected function getRouteValidationRules(FormRequest $formRequest)

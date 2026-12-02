@@ -3,6 +3,7 @@
 namespace App\Modules\V1\Talents\Presentation\Http\Requests;
 
 use App\Modules\V1\TalentApplications\Application\Contracts\ApplicationFormValidationFactoryInterface;
+use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Talents\Domain\ValueObjects\OnboardingStepEnum;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -23,12 +24,22 @@ class SaveTalentOnboardingStepRequest extends FormRequest
             return [];
         }
 
-        return $validationFactory->rulesFor(
+        $rules = $validationFactory->rulesFor(
             step: $step,
             professionalFieldId: $this->professionalFieldId($step),
             userId: $this->user()?->id,
             context: $this->all(),
         );
+
+        if (
+            $step === OnboardingStepEnum::PERSONAL_INFORMATION
+            && $this->hasSavedCv()
+            && isset($rules['cv'])
+        ) {
+            $rules['cv'] = $this->makeOptional($rules['cv']);
+        }
+
+        return $rules;
     }
 
     private function professionalFieldId(OnboardingStepEnum $step): ?int
@@ -47,5 +58,32 @@ class SaveTalentOnboardingStepRequest extends FormRequest
         return $professionalFieldId === null
             ? null
             : (int) $professionalFieldId;
+    }
+
+    private function hasSavedCv(): bool
+    {
+        $userId = $this->user()?->id;
+        if ($userId === null) {
+            return false;
+        }
+
+        return Talent::query()
+            ->where('user_id', $userId)
+            ->whereHas('media', fn ($query) => $query->where('collection_name', 'cv'))
+            ->exists();
+    }
+
+    private function makeOptional(array $rules): array
+    {
+        $rules = array_values(array_filter(
+            $rules,
+            static fn (mixed $rule): bool => $rule !== 'required',
+        ));
+
+        if (! in_array('sometimes', $rules, true)) {
+            array_unshift($rules, 'sometimes');
+        }
+
+        return $rules;
     }
 }
