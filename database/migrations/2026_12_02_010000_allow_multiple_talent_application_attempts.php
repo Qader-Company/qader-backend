@@ -9,16 +9,22 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('talent_applications', function (Blueprint $table): void {
-            $table->dropUnique(['talent_id']);
             $table->index('talent_id');
+        });
+
+        Schema::table('talent_applications', function (Blueprint $table): void {
+            $table->dropUnique(['talent_id']);
         });
     }
 
     public function down(): void
     {
         Schema::table('talent_applications', function (Blueprint $table): void {
-            $table->dropIndex(['talent_id']);
             $table->unique('talent_id');
+        });
+
+        Schema::table('talent_applications', function (Blueprint $table): void {
+            $table->dropIndex(['talent_id']);
         });
     }
 };
