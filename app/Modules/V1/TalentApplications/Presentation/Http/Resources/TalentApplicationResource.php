@@ -5,6 +5,7 @@ namespace App\Modules\V1\TalentApplications\Presentation\Http\Resources;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationScreenStateEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
+use App\Modules\V1\TalentApplications\Presentation\Support\TalentApplicationScreenMessage;
 use App\Support\ApiMetadata\EnumLabel;
 use BackedEnum;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class TalentApplicationResource extends JsonResource
     {
         $status = $this->status instanceof BackedEnum ? $this->status->value : $this->status;
         $isBlacklisted = $this->blacklistEntry !== null && $this->blacklistEntry->removed_at === null;
+        $screenState = $this->screenState();
 
         return [
             'id' => $this->id,
@@ -23,7 +25,8 @@ class TalentApplicationResource extends JsonResource
             'status_label' => EnumLabel::for($status, 'application_statuses'),
             'application_status' => $status,
             'effective_status' => $isBlacklisted ? 'blacklisted' : $status,
-            'screen_state' => $this->screenState()->value,
+            'screen_state' => $screenState->value,
+            'status_message' => TalentApplicationScreenMessage::for($screenState),
             'submitted_at' => $this->submitted_at,
             'review_decided_at' => $this->review_decided_at,
             'reapply_at' => $this->reapply_at,

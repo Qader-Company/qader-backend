@@ -14,6 +14,48 @@ return [
     ],
     'application' => [
         'not_submitted' => 'No application has been submitted yet.',
+        'screen_messages' => [
+            'under_review' => [
+                'title' => 'Your Profile Is Being Reviewed',
+                'message' => 'A Qader reviewer has opened your application and is evaluating your profile. During this phase, you can’t update your profile information.',
+            ],
+            'interview_slot_required' => [
+                'title' => 'Interview Slot Required',
+                'message' => 'The Qader team has reviewed your profile and approved you for an interview. Please choose one of the available time slots and confirm your selection.',
+            ],
+            'awaiting_new_interview_slots' => [
+                'title' => 'Your previously selected interview slots have been cancelled',
+                'message' => 'The Qader team is currently reviewing and preparing new available time slots for you. You will be notified once new slots are available. We appreciate your patience.',
+            ],
+            'interview_confirmed' => [
+                'title' => 'Interview Confirmed!',
+                'message' => 'You have selected your interview time successfully. A confirmation email will be sent to you shortly. Add it to your calendar and prepare for your interview.',
+            ],
+            'interview_in_progress' => [
+                'title' => 'Your interview is in progress',
+                'message' => 'You can join the interview from the appointment details while the join window is open.',
+            ],
+            'interview_completed' => [
+                'title' => 'The interview has been completed',
+                'message' => 'We’re now reviewing your interview. You’ll be notified once a decision has been made.',
+            ],
+            'interview_cancelled' => [
+                'title' => 'Your interview was cancelled',
+                'message' => 'The Qader team will review the situation and notify you about the next step.',
+            ],
+            'accepted' => [
+                'title' => 'You are approved and visible to companies',
+                'message' => 'Congratulations! Companies can now discover your profile and reach out with opportunities.',
+            ],
+            'rejected' => [
+                'title' => 'Your Application Was Rejected',
+                'message' => 'A Qader reviewer has evaluated your profile and decided not to move forward at this time. You can apply again later.',
+            ],
+            'blacklisted' => [
+                'title' => 'Profile Restricted',
+                'message' => 'Your profile has been restricted and is currently unavailable for new job opportunities on Qader. If you believe this is a mistake or would like to request a review, please contact our support team.',
+            ],
+        ],
     ],
     'evaluation' => [
         'not_available' => 'Your evaluation is not available yet.',
