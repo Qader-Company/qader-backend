@@ -3,6 +3,7 @@
 namespace App\Modules\V1\TalentApplications\Application\Services;
 
 use App\Modules\V1\Payments\Application\Services\PaidServiceAccessService;
+use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use App\Modules\V1\Talents\Domain\Models\Talent;
@@ -47,5 +48,10 @@ class TalentEvaluationAccessService
 
         return $application->evaluation()->exists()
             || $application->interviews()->whereHas('evaluation')->exists();
+    }
+
+    public function service(TalentApplication $application): ?PaidServiceEnum
+    {
+        return $this->payments->evaluationService($application);
     }
 }

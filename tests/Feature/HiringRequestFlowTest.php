@@ -214,6 +214,10 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.items.0.contract_configuration.name.en', 'Managed Contract')
             ->assertJsonPath('data.items.0.contract_configuration.name.ar', 'عقد مُدار')
             ->assertJsonPath('data.items.0.offer.is_overdue', false)
+            ->assertJsonPath('data.items.0.offer.work_start_time', '09:00:00')
+            ->assertJsonPath('data.items.0.offer.work_end_time', '17:00:00')
+            ->assertJsonPath('data.items.0.offer.offered_by.id', $admin->id)
+            ->assertJsonPath('data.items.0.offer.offered_by.full_name', 'Hiring Admin')
             ->assertJsonPath('data.available_actions', ['reassign']);
 
         $request = HiringRequest::query()->with('items.latestOffer')->findOrFail($id);
@@ -230,7 +234,10 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.company.industries.0.name', 'Technology')
             ->assertJsonPath('data.company.location', 'Egypt')
             ->assertJsonPath('data.company.website_url', 'https://hiring-workspace.example.test')
-            ->assertJsonPath('data.remaining_no_response_chances', 2);
+            ->assertJsonPath('data.remaining_no_response_chances', 2)
+            ->assertJsonPath('data.no_response_warning.used', 0)
+            ->assertJsonPath('data.no_response_warning.maximum', 2)
+            ->assertJsonPath('data.no_response_warning.remaining', 2);
     }
 
     public function test_s06_offer_interview_and_client_decision_reaches_accepted(): void
@@ -403,6 +410,16 @@ class HiringRequestFlowTest extends TestCase
         $first = HiringOffer::query()->where('request_item_id', $item['id'])->firstOrFail();
         $first->update(['response_due_at' => now()->subMinute()]);
         app(HiringOfferExpirationService::class)->expire($first->id);
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->getJson("/api/v1/talent/hiring-offers/{$item['id']}")
+            ->assertOk()
+            ->assertJsonPath('data.offer.status', 'expired')
+            ->assertJsonPath('data.offer.closure_reason', 'no_response')
+            ->assertJsonPath('data.no_response_warning.used', 1)
+            ->assertJsonPath('data.no_response_warning.maximum', 2)
+            ->assertJsonPath('data.no_response_warning.remaining', 1);
+
         $second = $first->replicate(['status', 'sent_at', 'response_due_at']);
         $second->status = 'pending';
         $second->sent_at = now()->subHours(49);
@@ -576,6 +593,16 @@ class HiringRequestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.items.0.id', $newestItem->id)
             ->assertJsonPath('data.items.1.id', $oldestItem->id);
+
+        $this->getJson('/api/v1/talent/hiring-offers?date_from='.now()->toDateString())
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.items.0.id', $newestItem->id);
+
+        $this->getJson('/api/v1/talent/hiring-offers?date_to='.now()->subDay()->toDateString())
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.items.0.id', $oldestItem->id);
     }
 
     public function test_offer_salary_must_be_inside_talent_range(): void
@@ -773,6 +800,105 @@ class HiringRequestFlowTest extends TestCase
             'hold_reason' => null,
             'cancellation_reason' => null,
         ]);
+    }
+
+    public function test_admin_completes_finalized_request_and_client_reads_hired_talent(): void
+    {
+        $this->talent->update([
+            'phone_country_code' => '+20',
+            'phone_number' => '1000000000',
+            'linkedin_url' => 'https://www.linkedin.com/in/hired-talent',
+            'years_of_experience' => 6,
+        ]);
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('complete-hiring-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $respondedAt = now()->subDays(2)->startOfDay();
+        HiringRequestItem::query()->findOrFail($itemId)->update(['status' => HiringRequestItemStatusEnum::ACCEPTED]);
+        HiringOffer::query()->where('request_item_id', $itemId)->latest('id')->firstOrFail()->update([
+            'status' => 'accepted',
+            'responded_at' => $respondedAt,
+        ]);
+
+        $this->getJson("/api/v1/admin/hiring-requests/{$requestId}")
+            ->assertOk()
+            ->assertJsonPath('data.available_actions', ['reassign', 'complete']);
+        $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.available_actions', []);
+
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $this->getJson("/api/v1/client/workspaces/{$this->workspace->id}/hired-talents")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.talents.0.id', $itemId)
+            ->assertJsonPath('data.talents.0.talent.full_name', 'Hidden Talent')
+            ->assertJsonPath('data.talents.0.talent.email', 'hiring-talent@example.test')
+            ->assertJsonPath('data.talents.0.talent.phone', '+20 1000000000')
+            ->assertJsonPath('data.talents.0.talent.linkedin_url', 'https://www.linkedin.com/in/hired-talent')
+            ->assertJsonPath('data.talents.0.start_date', $respondedAt->copy()->addDays(30)->toDateString());
+
+        $this->getJson("/api/v1/client/workspaces/{$this->workspace->id}/hired-talents/{$itemId}")
+            ->assertOk()
+            ->assertJsonPath('data.hiring_request.id', $requestId)
+            ->assertJsonPath('data.available_actions', ['view']);
+    }
+
+    public function test_rejected_item_returns_three_marketplace_replacements_with_same_job_title(): void
+    {
+        foreach (range(1, 4) as $index) {
+            $user = User::query()->create([
+                'first_name' => 'Replacement', 'last_name' => (string) $index,
+                'email' => "replacement-{$index}@example.test", 'password' => 'Password123!',
+                'type' => PortalTypeEnum::TALENT, 'is_active' => true, 'email_verified_at' => now(),
+            ]);
+            $talent = Talent::query()->create([
+                'user_id' => $user->id,
+                'professional_field_id' => $this->talent->professional_field_id,
+                'job_title_id' => $this->talent->job_title_id,
+                'years_of_experience' => $index,
+                'is_profile_active' => true,
+            ]);
+            TalentApplication::query()->create([
+                'talent_id' => $talent->id,
+                'status' => TalentApplicationStatusEnum::ACCEPTED,
+                'submitted_at' => now()->subDay(),
+                'review_decided_at' => now(),
+                'profile_completion_at_submission' => 100,
+            ]);
+        }
+
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $item = HiringRequest::query()->with('items')->findOrFail($requestId)->items->firstOrFail();
+        $item->update(['status' => HiringRequestItemStatusEnum::REJECTED]);
+
+        $this->getJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-request-items/{$item->id}/suggested-replacements")
+            ->assertOk()
+            ->assertJsonCount(3, 'data.suggested_replacements')
+            ->assertJsonPath('data.suggested_replacements.0.job_title.name', 'Backend Developer')
+            ->assertJsonMissingPath('data.suggested_replacements.0.full_name');
+    }
+
+    public function test_cancelled_item_exposes_actor_and_date_without_changing_existing_fields(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('cancellation-details-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-request-items/{$itemId}/cancel", [
+            'reason' => 'Position filled internally.',
+        ])->assertOk()
+            ->assertJsonPath('data.cancellation_reason', 'Position filled internally.')
+            ->assertJsonPath('data.cancelled_by.id', $this->owner->id)
+            ->assertJsonPath('data.cancelled_by.full_name', 'Client Owner')
+            ->assertJsonPath('data.cancelled_at', fn ($value): bool => is_string($value) && $value !== '');
     }
 
     private function draftBody(): array

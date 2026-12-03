@@ -9,6 +9,7 @@ use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class HiringRequest extends Model
@@ -59,6 +60,13 @@ class HiringRequest extends Model
     public function events(): HasMany
     {
         return $this->hasMany(HiringRequestEvent::class)->latest('created_at');
+    }
+
+    public function completedEvent(): HasOne
+    {
+        return $this->hasOne(HiringRequestEvent::class)
+            ->where('action', 'completed')
+            ->latestOfMany('created_at');
     }
 
     private static function uniqueReference(string $prefix): string

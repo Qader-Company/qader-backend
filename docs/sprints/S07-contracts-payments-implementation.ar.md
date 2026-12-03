@@ -1,6 +1,6 @@
 # S07 — توثيق تنفيذ العقود والمدفوعات
 
-تاريخ آخر مراجعة: 26 نوفمبر 2026
+تاريخ آخر مراجعة: 3 ديسمبر 2026
 
 المرجع الوظيفي: [S07-contracts-payments-plan.ar.md](./S07-contracts-payments-plan.ar.md)
 
@@ -20,8 +20,11 @@
 | تطبيق إعداد العقد على طلب التعيين | منفذ | يحفظ Snapshot مستقلًا عن أي تعديل لاحق في إعداد النوع |
 | التوقيع داخل البورتال | غير مطلوب | التوقيع يتم خارجيًا حسب القرار المعتمد |
 | دفع التعاقد داخل البورتال | غير مطلوب | يتم خارجيًا بالتنسيق مع العميل |
-| إكمال طلب التعيين من الأدمن | مخطط ولم ينفذ بعد | لا يوجد حاليًا Endpoint `hiring-requests/{id}/complete` |
-| Hired Talents | مخطط ولم ينفذ بعد | لا توجد Endpoints مستقلة للمواهب المتعاقد معها |
+| إكمال طلب التعيين من الأدمن | منفذ | الأدمن المسؤول يكمل الطلب بعد وصول كل العناصر إلى حالة نهائية |
+| Hired Talents | منفذ | قائمة وتفاصيل مشتقة من العناصر المقبولة داخل الطلبات المكتملة |
+| Suggested Replacements | منفذ | يعيد حتى 3 بدائل لنفس المسمى بعد رفض عنصر طلب التعيين |
+| Cancellation Details | منفذ | يعيد من ألغى العنصر وتاريخ الإلغاء مع سبب الإلغاء الحالي |
+| Payment Confirmation وReceipt Upload | ملغيان | دفع التعاقد وتأكيده يتمان خارج البورتال ولا يحفظ إيصال داخل النظام |
 | أساس دفع الخدمات الرقمية | منفذ | مستقل عن مزود الدفع ويستخدم ثلاثة جداول فقط |
 | ربط التقارير بالدفع | منفذ | Expert Opinion للعميل وتقييما القبول والرفض للموهبة |
 | بوابة دفع Production | غير منفذة | تنتظر اعتماد المزود وبيانات Sandbox |
@@ -166,15 +169,15 @@ routes/v1/admin/contract-types.php
 - Action منفصلة لتأكيد التوقيع.
 - Action منفصلة لتأكيد دفع التعاقد.
 
-### 5.1 الجزء المتبقي: إكمال طلب التعيين
+### 5.1 إكمال طلب التعيين
 
-الـEndpoint المعتمد في الخطة ولم ينفذ بعد:
+الـEndpoint المنفذ:
 
 ```text
 POST /api/v1/admin/hiring-requests/{hiringRequest}/complete
 ```
 
-المطلوب عند تنفيذه:
+السلوك المنفذ:
 
 - يستخدم `admin.hiring-requests.handle`.
 - ينفذه الأدمن المسؤول عن الطلب.
@@ -185,16 +188,16 @@ POST /api/v1/admin/hiring-requests/{hiringRequest}/complete
 - يسجل Event واحدًا باسم `completed` مع أعداد النتائج النهائية.
 - لا يستقبل حقول `signed` أو`paid` ولا يرفع مستندات.
 
-### 5.2 الجزء المتبقي: Hired Talents
+### 5.2 Hired Talents
 
-الـEndpoints المعتمدة في الخطة ولم تنفذ بعد:
+الـEndpoints المنفذة:
 
 ```text
 GET /api/v1/client/workspaces/{workspace}/hired-talents
 GET /api/v1/client/workspaces/{workspace}/hired-talents/{item}
 ```
 
-مصدر البيانات سيكون Hiring Request Item دون جدول جديد:
+مصدر البيانات هو Hiring Request Item دون جدول جديد:
 
 ```text
 hiring_request.status = completed
@@ -202,7 +205,39 @@ AND hiring_request_item.status = accepted
 AND hiring_request.workspace_id = current workspace
 ```
 
-سيكون `{item}` هو معرف عنصر طلب التعيين للحفاظ على ارتباط شروط العرض بعملية التعيين الصحيحة. بيانات الاتصال لا تظهر من هذا المسار إلا بعد اكتمال الطلب.
+`{item}` هو معرف عنصر طلب التعيين للحفاظ على ارتباط شروط العرض بعملية التعيين الصحيحة. بيانات الاتصال لا تظهر من هذا المسار إلا بعد اكتمال الطلب.
+
+القائمة تدعم البحث والفلاتر بحسب نوع العقد وتاريخ التعاقد والترتيب الأحدث أوالأقدم. التفاصيل تعيد بيانات الاتصال وLinkedIn وبيانات الوظيفة والراتب وشروط العمل، وتحسب `start_date` من وقت قبول آخر عرض مضافًا إليه `notice_period_days`.
+
+### 5.3 Suggested Replacements
+
+الـEndpoint المنفذ:
+
+```text
+GET /api/v1/client/workspaces/{workspace}/hiring-request-items/{item}/suggested-replacements
+```
+
+- متاح فقط لعنصر حالته `rejected` داخل الـWorkspace الحالية.
+- يعيد بحد أقصى ثلاث مواهب مقبولة وفعالة لها نفس المسمى الوظيفي.
+- يستبعد الموهبة المرفوضة وأي موهبة موجودة بالفعل في طلب نشط أوPending لنفس الـWorkspace.
+- يستخدم بطاقات الـMarketplace المجهولة نفسها، لذلك لا يكشف الاسم أوبيانات الاتصال.
+
+### 5.4 Cancellation Details
+
+أضيف إلى بيانات عنصر طلب التعيين دون تغيير الحقول القديمة:
+
+```json
+{
+  "cancelled_by": {
+    "id": 1,
+    "full_name": "Admin Name"
+  },
+  "cancelled_at": "2026-12-03T10:00:00.000000Z",
+  "cancellation_reason": "Reason text"
+}
+```
+
+تستخرج بيانات الملغي من Event الإلغاء المسجل، ولا يضاف عمود مكرر إلى جدول العناصر.
 
 ## 6. الخدمات الرقمية المدفوعة
 
@@ -214,7 +249,7 @@ AND hiring_request.workspace_id = current workspace
 | `detailed_rejection_feedback` | الموهبة | Talent Application مرفوضة | `100 EGP` |
 | `profile_expert_review` | الموهبة | Talent Application مقبولة | `10 USD` |
 
-الدفع يفتح تقريرًا موجودًا بالفعل ولا ينشئ مهمة Review جديدة. شراء Detailed Feedback لا يغير سياسة إعادة التقديم ولا `reapply_at`.
+الدفع يفتح تقريرًا موجودًا بالفعل ولا ينشئ مهمة Review جديدة. يتضمن Detailed Feedback مراجعة الـCV، ويمكن للأدمن تحديد ما إذا كانت الخدمة تتجاوز فترة انتظار إعادة التقديم من Platform Settings. الإعداد مغلق افتراضيًا حفاظًا على السياسة الحالية.
 
 ### 6.1 Platform Settings
 
@@ -232,6 +267,7 @@ qader_expert_opinion_price
 qader_expert_opinion_currency
 detailed_rejection_feedback_price
 detailed_rejection_feedback_currency
+detailed_rejection_feedback_skips_reapply_waiting_period
 profile_expert_review_price
 profile_expert_review_currency
 ```
@@ -342,6 +378,11 @@ client.marketplace.view
 
 - `expert_opinion_is_available`: يكون صحيحًا عند وجود التقرير وPayment ناجحة لنفس المالك والموهبة.
 - `evaluation_is_available`: يكون صحيحًا عند وجود التقرير وPayment ناجحة لنفس Talent Application.
+- يعيد `GET /api/v1/talent/application` الكائن `evaluation_purchase` قبل بدء Checkout، ويحتوي نوع الخدمة والسعر الحالي والعملة وحالة الشراء.
+- `includes_cv_review=true` لخدمة `detailed_rejection_feedback` وفق التصميم؛ المقصود محتوى مراجعة الـCV داخل التقرير وليس إرجاع ملف CV داخل هذا الكائن.
+- `skips_reapply_waiting_period` يعكس إعداد `detailed_rejection_feedback_skips_reapply_waiting_period` لخدمة الرفض فقط، والقيمة الافتراضية `false`.
+- عند تفعيل الإعداد ونجاح الدفع يصبح `can_reapply=true` للطلب المرفوض غير المحظور، دون تعديل `reapply_at` التاريخي للمحاولة القديمة.
+- كل إعادة تقديم تنشئ `Talent Application` جديدة؛ جدول Talent يظل البروفايل، وكل Application تمثل محاولة مستقلة.
 
 نجاح Redirect أوSDK في الـFrontend لا يفتح التقرير؛ المصدر المعتمد هو Webhook موثق أوReconciliation من المزود.
 
@@ -453,9 +494,7 @@ PAYMENT_WEBHOOK_RATE_LIMIT=120
 
 ## 15. المتبقي لإغلاق S07 كاملًا
 
-1. تنفيذ Action إكمال طلب التعيين من الأدمن وفق الشروط المعتمدة.
-2. تنفيذ قائمة وتفاصيل Hired Talents من الطلبات المكتملة والعناصر المقبولة.
-3. إضافة Adapter بوابة الدفع التي ستعتمد للإنتاج وتجربتها على Sandbox.
-4. إعادة توليد OpenAPI واستيراده في Apidog بعد تنفيذ الجزأين الأول والثاني واعتماد المزود.
+1. إضافة Adapter بوابة الدفع التي ستعتمد للإنتاج وتجربتها على Sandbox.
+2. إعادة توليد OpenAPI واستيراده في Apidog بعد اعتماد المزود.
 
-لا يدخل ضمن المتبقي توقيع إلكتروني أوحفظ عقد أوإيصال دفع التعاقد؛ هذه الأجزاء خارج النطاق الحالي بقرار صريح.
+لا يدخل ضمن المتبقي توقيع إلكتروني أوPayment Confirmation أوReceipt Upload أوحفظ عقد أوإيصال دفع التعاقد؛ هذه الأجزاء ملغاة من التدفق الحالي بقرار صريح.

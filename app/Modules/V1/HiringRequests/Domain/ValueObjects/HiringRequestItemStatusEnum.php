@@ -15,6 +15,6 @@ enum HiringRequestItemStatusEnum: string
 
     public function isFinal(): bool
     {
-        return in_array($this, [self::REJECTED, self::CANCELLED, self::COMPLETED], true);
+        return in_array($this, [self::ACCEPTED, self::REJECTED, self::CANCELLED, self::COMPLETED], true);
     }
 }

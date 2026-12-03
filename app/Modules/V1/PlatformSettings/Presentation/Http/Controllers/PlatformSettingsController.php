@@ -98,6 +98,7 @@ class PlatformSettingsController extends Controller
      * @bodyParam qader_expert_opinion_currency string Active three-letter currency code. Example: EGP
      * @bodyParam detailed_rejection_feedback_price number Detailed Rejection Feedback price. Example: 100
      * @bodyParam detailed_rejection_feedback_currency string Active three-letter currency code. Example: EGP
+     * @bodyParam detailed_rejection_feedback_skips_reapply_waiting_period boolean Whether a paid detailed rejection report can bypass the reapplication waiting period. Example: false
      * @bodyParam profile_expert_review_price number Profile Expert Review price. Example: 10
      * @bodyParam profile_expert_review_currency string Active three-letter currency code. Example: USD
      */
@@ -110,6 +111,7 @@ class PlatformSettingsController extends Controller
             'qader_expert_opinion_currency' => ['sometimes', 'string', 'size:3', $currency],
             'detailed_rejection_feedback_price' => ['sometimes', 'numeric', 'gt:0'],
             'detailed_rejection_feedback_currency' => ['sometimes', 'string', 'size:3', $currency],
+            'detailed_rejection_feedback_skips_reapply_waiting_period' => ['sometimes', 'boolean'],
             'profile_expert_review_price' => ['sometimes', 'numeric', 'gt:0'],
             'profile_expert_review_currency' => ['sometimes', 'string', 'size:3', $currency],
         ]);

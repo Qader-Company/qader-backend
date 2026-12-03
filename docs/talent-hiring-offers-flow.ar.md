@@ -22,6 +22,8 @@ POST /api/v1/talent/hiring-interviews/{interview}/apologize
 
 القائمة والتفاصيل لا تعرضان إلا عناصر الموهبة الحالية. كما لا يظهر العنصر في القائمة قبل إرسال أول عرض، لأن الاستعلام يشترط وجود عرض له `sent_at`.
 
+كل مقابلة تعيين تقترح **موعدًا واحدًا فقط** يشترك في تأكيده الأدمن والعميل والموهبة. لا توجد قائمة من ثلاثة مواعيد في هذا التدفق.
+
 ## 2. الفرق بين حالة العنصر وحالة العرض
 
 يوجد مستويان منفصلان للحالة:
@@ -57,6 +59,12 @@ POST /api/v1/talent/hiring-interviews/{interview}/apologize
 | `countered` | استُبدل العرض بعرض مقابل أحدث | تظهر في `offers` التاريخية، وليست فلترًا لأحدث عرض |
 
 فلتر `offer_status[]` يعمل على `latestOffer` فقط، وليس على أي عرض قديم داخل `offers`.
+
+فلترة تاريخ إنشاء العرض متاحة بالبارامترين `date_from` و`date_to` بصيغة `YYYY-MM-DD`. اختيار `All Dates` يعني عدم إرسال أي منهما.
+
+```http
+GET /api/v1/talent/hiring-offers?date_from=2026-11-01&date_to=2026-11-30
+```
 
 ## 5. Response الـOptions
 
@@ -245,9 +253,24 @@ POST /api/v1/admin/hiring-requests/items/{item}/offers/accept-counter
 
 ```text
 offer.status -> expired
+offer.closure_reason -> no_response
 item.status  -> offer
 available_actions -> [view]
 ```
+
+ويظل الحقل القديم `remaining_no_response_chances` موجودًا، مع إضافة تفصيل غير كاسر:
+
+```json
+{
+  "no_response_warning": {
+    "used": 1,
+    "maximum": 2,
+    "remaining": 1
+  }
+}
+```
+
+كل عرض يعيد أيضًا `work_start_time` و`work_end_time`. عرض Qader المرسل للموهبة يعيد `offered_by` باسم الأدمن الذي أرسله، وتبقى القيمة `null` لعرض مقابل أنشأته الموهبة.
 
 لا تستطيع الموهبة الرد على العرض المنتهي. يستطيع الأدمن إرسال عرض جديد بمهلة جديدة أو تسجيل الرد بالنيابة وفق صلاحياته.
 

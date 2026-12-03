@@ -17,6 +17,7 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])->group(function ()
         Route::post('{hiringRequest}/assign', 'assign')->whereNumber('hiringRequest')->middleware(AdminPermissionEnum::HIRING_REQUESTS_ASSIGN->middleware());
         Route::post('{hiringRequest}/reassign', 'reassign')->whereNumber('hiringRequest')->middleware(AdminPermissionEnum::HIRING_REQUESTS_ASSIGN->middleware());
         Route::post('{hiringRequest}/start', 'start')->whereNumber('hiringRequest')->middleware(AdminPermissionEnum::HIRING_REQUESTS_HANDLE->middleware());
+        Route::post('{hiringRequest}/complete', 'complete')->whereNumber('hiringRequest')->middleware(AdminPermissionEnum::HIRING_REQUESTS_HANDLE->middleware());
     });
 
     Route::controller(AdminHiringWorkflowController::class)->prefix('items/{item}')->whereNumber('item')->group(function (): void {

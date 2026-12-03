@@ -18,7 +18,8 @@ class HiringDecisionWorkflow
         'hiringRequest.workspace.media', 'hiringRequest.workspace.industries.translations',
         'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations',
         'talent.user', 'talent.jobTitle', 'jobTitle',
-        'latestOffer.currency.translations', 'offers.currency.translations', 'interview',
+        'latestOffer.currency.translations', 'latestOffer.sentByAdmin.user',
+        'offers.currency.translations', 'offers.sentByAdmin.user', 'interview',
     ];
 
     public function __construct(private readonly HiringEventRecorder $events) {}

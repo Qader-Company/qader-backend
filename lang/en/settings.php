@@ -27,6 +27,7 @@ return [
         'qader_expert_opinion_currency' => 'Qader Expert Opinion Currency',
         'detailed_rejection_feedback_price' => 'Detailed Rejection Feedback Price',
         'detailed_rejection_feedback_currency' => 'Detailed Rejection Feedback Currency',
+        'detailed_rejection_feedback_skips_reapply_waiting_period' => 'Detailed Feedback Skips Reapplication Waiting Period',
         'profile_expert_review_price' => 'Profile Expert Review Price',
         'profile_expert_review_currency' => 'Profile Expert Review Currency',
     ],

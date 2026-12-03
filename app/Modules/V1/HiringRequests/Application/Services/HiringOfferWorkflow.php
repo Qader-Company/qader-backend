@@ -23,7 +23,9 @@ class HiringOfferWorkflow
         'hiringRequest.workspace.media', 'hiringRequest.workspace.industries.translations',
         'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations',
         'talent.user', 'talent.jobTitle', 'jobTitle',
-        'latestOffer.currency.translations', 'offers.currency.translations', 'interview',
+        'latestOffer.currency.translations', 'latestOffer.sentByAdmin.user',
+        'offers.currency.translations', 'offers.sentByAdmin.user', 'interview',
+        'events.actor',
     ];
 
     public function __construct(
@@ -45,6 +47,8 @@ class HiringOfferWorkflow
             ->whereHas('offers', fn (Builder $query) => $query->whereNotNull('sent_at'))
             ->when($filters['status'] ?? null, fn (Builder $query, array $statuses) => $query->whereIn('status', $statuses))
             ->when($filters['offer_status'] ?? null, fn (Builder $query, array $statuses) => $query->whereHas('latestOffer', fn (Builder $offer) => $offer->whereIn('status', $statuses)))
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $query->where(function (Builder $query) use ($like): void {
@@ -97,8 +101,11 @@ class HiringOfferWorkflow
                 ...Arr::only($terms, [
                     'salary_amount', 'currency_id', 'work_type', 'work_mode',
                     'work_start_day', 'work_end_day', 'hybrid_work_days',
-                    'work_hours', 'notice_period_days', 'work_location',
+                    'work_start_time', 'work_end_time', 'work_hours',
+                    'notice_period_days', 'work_location',
                 ]),
+                'work_start_time' => $terms['work_start_time'] ?? $offer->work_start_time,
+                'work_end_time' => $terms['work_end_time'] ?? $offer->work_end_time,
                 'notice_period_days' => $terms['notice_period_days'] ?? $talent->notice_period_days,
                 'work_location' => $terms['work_location'] ?? $this->workspaceLocation($item),
                 'proposed_by' => HiringOfferPartyEnum::TALENT,
@@ -139,11 +146,15 @@ class HiringOfferWorkflow
                 ...Arr::only($terms, [
                     'salary_amount', 'currency_id', 'work_type', 'work_mode',
                     'work_start_day', 'work_end_day', 'hybrid_work_days',
-                    'work_hours', 'notice_period_days', 'work_location',
+                    'work_start_time', 'work_end_time', 'work_hours',
+                    'notice_period_days', 'work_location',
                 ]),
+                'work_start_time' => $terms['work_start_time'] ?? $latest->work_start_time,
+                'work_end_time' => $terms['work_end_time'] ?? $latest->work_end_time,
                 'notice_period_days' => $terms['notice_period_days'] ?? $item->talent->notice_period_days,
                 'work_location' => $terms['work_location'] ?? $this->workspaceLocation($item),
                 'proposed_by' => HiringOfferPartyEnum::CLIENT,
+                'sent_by_admin_id' => $admin->id,
                 'status' => HiringOfferStatusEnum::PENDING,
                 'sent_at' => $sentAt,
                 'response_due_at' => $sentAt->copy()->addHours($this->settings->offerResponseHours()),

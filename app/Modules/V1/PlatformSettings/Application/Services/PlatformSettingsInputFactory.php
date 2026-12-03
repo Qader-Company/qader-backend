@@ -41,6 +41,7 @@ class PlatformSettingsInputFactory
             'qader_expert_opinion_currency' => 'text',
             'detailed_rejection_feedback_price' => 'number',
             'detailed_rejection_feedback_currency' => 'text',
+            'detailed_rejection_feedback_skips_reapply_waiting_period' => 'checkbox',
             'profile_expert_review_price' => 'number',
             'profile_expert_review_currency' => 'text',
         ],

@@ -25,8 +25,11 @@ class AdminHiringRequestService
         'items.talent.jobTitle',
         'items.jobTitle',
         'items.latestOffer.currency.translations',
+        'items.latestOffer.sentByAdmin.user',
         'items.offers.currency.translations',
+        'items.offers.sentByAdmin.user',
         'items.interview',
+        'items.events.actor',
         'items.hiringRequest.workspace.media',
         'items.hiringRequest.workspace.industries.translations',
         'items.hiringRequest.workspace.city.translations',
@@ -135,6 +138,7 @@ class AdminHiringRequestService
                 $item->loadMissing(['talent', 'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations']);
                 $workspace = $item->hiringRequest->workspace;
                 $offer->forceFill([
+                    'sent_by_admin_id' => $actor->id,
                     'notice_period_days' => $offer->notice_period_days ?? $item->talent->notice_period_days,
                     'work_location' => $offer->work_location ?? (collect([$workspace->city?->name, $workspace->country?->name])->filter()->implode(', ') ?: null),
                 ]);
@@ -157,6 +161,48 @@ class AdminHiringRequestService
 
             $result = $this->load($request->id);
             $result->setAttribute('available_actions', $this->availableActions($result, $user));
+
+            return $result;
+        });
+    }
+
+    public function complete(int $requestId, User $user, Admin $actor): HiringRequest
+    {
+        return DB::transaction(function () use ($requestId, $user, $actor): HiringRequest {
+            $request = HiringRequest::query()->lockForUpdate()->findOrFail($requestId);
+            $this->ensureWorkspaceActive($request);
+
+            if ($request->status !== HiringRequestStatusEnum::ACTIVE) {
+                throw ValidationException::withMessages(['hiring_request' => [__('hiring.active_only')]]);
+            }
+            if ((int) $request->assigned_admin_id !== (int) $actor->id) {
+                throw ValidationException::withMessages(['hiring_request' => [__('hiring.responsible_admin_only')]]);
+            }
+
+            $items = $request->items()->lockForUpdate()->get();
+            $allowed = [
+                HiringRequestItemStatusEnum::ACCEPTED,
+                HiringRequestItemStatusEnum::REJECTED,
+                HiringRequestItemStatusEnum::CANCELLED,
+            ];
+            if ($items->isEmpty() || $items->contains(fn ($item): bool => ! in_array($item->status, $allowed, true))) {
+                throw ValidationException::withMessages(['hiring_request' => [__('hiring.items_must_be_finalized')]]);
+            }
+
+            $request->update(['status' => HiringRequestStatusEnum::COMPLETED]);
+            $request->events()->create([
+                'actor_user_id' => $user->id,
+                'action' => 'completed',
+                'data' => [
+                    'accepted' => $items->where('status', HiringRequestItemStatusEnum::ACCEPTED)->count(),
+                    'rejected' => $items->where('status', HiringRequestItemStatusEnum::REJECTED)->count(),
+                    'cancelled' => $items->where('status', HiringRequestItemStatusEnum::CANCELLED)->count(),
+                ],
+                'created_at' => now(),
+            ]);
+
+            $result = $this->load($request->id);
+            $result->setAttribute('available_actions', []);
 
             return $result;
         });
@@ -227,6 +273,18 @@ class AdminHiringRequestService
         }
         if ($canHandle && $request->status === HiringRequestStatusEnum::PENDING && ($request->assigned_admin_id === null || (int) $request->assigned_admin_id === (int) $actorId)) {
             $actions[] = 'start';
+        }
+        if ($canHandle
+            && $request->status === HiringRequestStatusEnum::ACTIVE
+            && (int) $request->assigned_admin_id === (int) $actorId
+            && $request->relationLoaded('items')
+            && $request->items->isNotEmpty()
+            && $request->items->every(fn ($item): bool => in_array($item->status, [
+                HiringRequestItemStatusEnum::ACCEPTED,
+                HiringRequestItemStatusEnum::REJECTED,
+                HiringRequestItemStatusEnum::CANCELLED,
+            ], true))) {
+            $actions[] = 'complete';
         }
 
         return $actions;

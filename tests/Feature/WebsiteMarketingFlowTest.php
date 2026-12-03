@@ -253,7 +253,10 @@ class WebsiteMarketingFlowTest extends TestCase
             ->assertJsonMissingPath('data.marketplace')
             ->assertJsonPath('data.website.inputs.2.key', 'company_founded_year')
             ->assertJsonPath('data.website.inputs.2.label', 'Company Founded Year')
-            ->assertJsonPath('data.website.inputs.2.type', 'number');
+            ->assertJsonPath('data.website.inputs.2.type', 'number')
+            ->assertJsonPath('data.paid_services.inputs.4.key', 'detailed_rejection_feedback_skips_reapply_waiting_period')
+            ->assertJsonPath('data.paid_services.inputs.4.type', 'checkbox')
+            ->assertJsonPath('data.paid_services.inputs.4.value', false);
 
         $this->withHeader('Accept-Language', 'ar')
             ->getJson('/api/v1/admin/platform-settings')

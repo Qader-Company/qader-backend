@@ -28,6 +28,11 @@ class HiringRequestItemResource extends JsonResource
         $offer = $this->latestOffer === null
             ? null
             : (new HiringOfferResource($this->latestOffer))->resolve($request);
+        $noResponseLimit = app(HiringRuntimeSettings::class)->talentNoResponseLimit();
+        $noResponseCount = (int) ($talent?->offer_no_response_count ?? 0);
+        $cancellationEvent = $this->relationLoaded('events')
+            ? $this->events->firstWhere('action', 'item_cancelled')
+            : null;
 
         return [
             'id' => $this->id,
@@ -77,15 +82,22 @@ class HiringRequestItemResource extends JsonResource
             'client_decided_at' => $this->client_decided_at,
             'decision_due_at' => $this->decision_due_at,
             ...($isTalent ? [
-                'remaining_no_response_chances' => max(
-                    0,
-                    app(HiringRuntimeSettings::class)->talentNoResponseLimit() - (int) ($talent?->offer_no_response_count ?? 0),
-                ),
+                'remaining_no_response_chances' => max(0, $noResponseLimit - $noResponseCount),
+                'no_response_warning' => [
+                    'used' => $noResponseCount,
+                    'maximum' => $noResponseLimit,
+                    'remaining' => max(0, $noResponseLimit - $noResponseCount),
+                ],
             ] : []),
             'available_actions' => $this->available_actions ?? $this->actions($request),
             'rejection_reason' => $this->rejection_reason,
             'hold_reason' => $this->hold_reason,
             'cancellation_reason' => $this->cancellation_reason,
+            'cancelled_by' => $cancellationEvent?->actor === null ? null : [
+                'id' => $cancellationEvent->actor->id,
+                'full_name' => trim($cancellationEvent->actor->first_name.' '.$cancellationEvent->actor->last_name),
+            ],
+            'cancelled_at' => $cancellationEvent?->created_at,
             'updated_at' => $this->updated_at,
         ];
     }

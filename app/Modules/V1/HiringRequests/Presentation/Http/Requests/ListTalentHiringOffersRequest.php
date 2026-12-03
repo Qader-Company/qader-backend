@@ -18,6 +18,8 @@ class ListTalentHiringOffersRequest extends FormRequest
             'status.*' => [Rule::enum(HiringRequestItemStatusEnum::class)],
             'offer_status' => ['nullable', 'array'],
             'offer_status.*' => [Rule::enum(HiringOfferStatusEnum::class)],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'sort' => ['nullable', Rule::enum(HiringOfferSortEnum::class)],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];
@@ -37,6 +39,14 @@ class ListTalentHiringOffersRequest extends FormRequest
             'offer_status' => [
                 'description' => 'Filter by one or more latest offer statuses.',
                 'example' => [HiringOfferStatusEnum::PENDING->value],
+            ],
+            'date_from' => [
+                'description' => 'Include offers created on or after this date (YYYY-MM-DD). Omit both date filters for All Dates.',
+                'example' => '2026-11-01',
+            ],
+            'date_to' => [
+                'description' => 'Include offers created on or before this date (YYYY-MM-DD).',
+                'example' => '2026-11-30',
             ],
             'sort' => [
                 'description' => 'Sort offers by creation date. Supported values: newest, oldest.',

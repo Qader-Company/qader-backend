@@ -10,5 +10,5 @@ interface TalentApplicationRepositoryInterface
 
     public function existsForTalent(int $talentId): bool;
 
-    public function firstOrCreate(int $talentId, array $attributes): TalentApplication;
+    public function create(int $talentId, array $attributes): TalentApplication;
 }

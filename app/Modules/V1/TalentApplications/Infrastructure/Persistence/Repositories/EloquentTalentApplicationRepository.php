@@ -11,6 +11,7 @@ class EloquentTalentApplicationRepository implements TalentApplicationRepository
     {
         return TalentApplication::query()
             ->where('talent_id', $talentId)
+            ->latest('id')
             ->first();
     }
 
@@ -21,11 +22,11 @@ class EloquentTalentApplicationRepository implements TalentApplicationRepository
             ->exists();
     }
 
-    public function firstOrCreate(int $talentId, array $attributes): TalentApplication
+    public function create(int $talentId, array $attributes): TalentApplication
     {
-        return TalentApplication::query()->firstOrCreate(
-            ['talent_id' => $talentId],
-            $attributes,
-        );
+        return TalentApplication::query()->create([
+            'talent_id' => $talentId,
+            ...$attributes,
+        ]);
     }
 }

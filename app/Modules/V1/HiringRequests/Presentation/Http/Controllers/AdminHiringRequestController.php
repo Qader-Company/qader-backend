@@ -68,4 +68,12 @@ class AdminHiringRequestController extends Controller
             __('hiring.started'),
         );
     }
+
+    public function complete(Request $request, int $hiringRequest, AdminHiringRequestActor $actors, AdminHiringRequestService $service): JsonResponse
+    {
+        return ApiResponse::updated(
+            new HiringRequestResource($service->complete($hiringRequest, $request->user(), $actors->resolve($request->user()))),
+            __('hiring.completed'),
+        );
+    }
 }

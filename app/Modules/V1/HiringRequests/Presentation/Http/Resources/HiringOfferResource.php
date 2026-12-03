@@ -26,6 +26,8 @@ class HiringOfferResource extends JsonResource
             'work_mode' => $this->value($this->work_mode),
             'work_start_day' => $this->value($this->work_start_day),
             'work_end_day' => $this->value($this->work_end_day),
+            'work_start_time' => $this->time($this->work_start_time),
+            'work_end_time' => $this->time($this->work_end_time),
             'hybrid_work_days' => $this->hybrid_work_days,
             'work_hours' => $this->work_hours,
             'notice_period_days' => $this->notice_period_days,
@@ -45,6 +47,16 @@ class HiringOfferResource extends JsonResource
             'is_overdue' => $this->status === HiringOfferStatusEnum::PENDING
                 && $this->response_due_at !== null
                 && $this->response_due_at->isPast(),
+            'closure_reason' => $this->status === HiringOfferStatusEnum::EXPIRED
+                ? 'no_response'
+                : null,
+            'offered_by' => $this->sentByAdmin === null ? null : [
+                'id' => $this->sentByAdmin->id,
+                'full_name' => trim(
+                    ($this->sentByAdmin->user?->first_name ?? '').' '.
+                    ($this->sentByAdmin->user?->last_name ?? ''),
+                ),
+            ],
             'created_at' => $this->created_at,
         ];
     }
@@ -52,5 +64,12 @@ class HiringOfferResource extends JsonResource
     private function value(mixed $value): mixed
     {
         return $value instanceof BackedEnum ? $value->value : $value;
+    }
+
+    private function time(?string $value): ?string
+    {
+        return $value !== null && preg_match('/^\d{2}:\d{2}$/', $value) === 1
+            ? "{$value}:00"
+            : $value;
     }
 }

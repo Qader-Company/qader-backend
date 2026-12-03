@@ -25,6 +25,8 @@ class SaveHiringOfferRequest extends FormRequest
             'work_mode' => ['required', Rule::enum(WorkModeEnum::class)],
             'work_start_day' => ['required', Rule::enum(WorkDayEnum::class)],
             'work_end_day' => ['required', Rule::enum(WorkDayEnum::class)],
+            'work_start_time' => ['nullable', 'date_format:H:i', 'required_with:work_end_time'],
+            'work_end_time' => ['nullable', 'date_format:H:i', 'required_with:work_start_time'],
             'hybrid_work_days' => ['nullable', 'array', 'min:1'],
             'hybrid_work_days.*' => ['required', 'distinct', Rule::enum(WorkDayEnum::class)],
             'work_hours' => ['required', 'integer', 'min:1', 'max:24'],

@@ -242,11 +242,11 @@ class EndpointNames
                 };
             }
 
-            if (str_contains($route->uri(), '/hiring-requests') || str_contains($route->uri(), '/hiring-request-items') || str_contains($route->uri(), '/hiring-interviews')) {
+            if (str_contains($route->uri(), '/hiring-requests') || str_contains($route->uri(), '/hiring-request-items') || str_contains($route->uri(), '/hiring-interviews') || str_contains($route->uri(), '/hired-talents')) {
                 return match ($route->getActionMethod()) {
-                    'index' => 'List Hiring Requests',
+                    'index' => str_contains($route->uri(), '/hired-talents') ? 'List Hired Talents' : 'List Hiring Requests',
                     'store' => 'Confirm and Submit Hiring Request',
-                    'show' => 'Get Hiring Request',
+                    'show' => str_contains($route->uri(), '/hired-talents/') ? 'Get Hired Talent' : 'Get Hiring Request',
                     'interview' => 'Get Hiring Interview',
                     'acceptInterviewSchedule' => 'Accept Hiring Interview Time',
                     'requestInterviewScheduleChange' => 'Request a New Hiring Interview Time',
@@ -255,6 +255,7 @@ class EndpointNames
                     'hold' => 'Hold Hiring Item',
                     'resume' => 'Resume Hiring Item',
                     'cancel' => 'Cancel Hiring Item',
+                    'suggestedReplacements' => 'List Suggested Talent Replacements',
                     default => Str::headline($route->getActionMethod()),
                 };
             }
@@ -355,6 +356,7 @@ class EndpointNames
                 'assign' => 'Assign Hiring Request',
                 'reassign' => 'Reassign Hiring Request',
                 'start' => 'Start Hiring Request',
+                'complete' => 'Complete Hiring Request',
                 'sendOffer' => 'Send Revised Offer',
                 'respondOnBehalf' => 'Respond to Offer on Behalf',
                 'proposeInterview' => 'Schedule Hiring Interview',

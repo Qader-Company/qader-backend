@@ -4,6 +4,7 @@ namespace App\Modules\V1\TalentApplications\Presentation\Http\Controllers;
 
 use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
 use App\Modules\V1\TalentApplications\Application\Services\TalentEvaluationAccessService;
 use App\Modules\V1\TalentApplications\Application\Services\TalentInterviewWorkflow;
@@ -14,6 +15,7 @@ use App\Modules\V1\TalentApplications\Presentation\Http\Resources\TalentApplicat
 use App\Modules\V1\TalentApplications\Presentation\Http\Resources\TalentInterviewResource;
 use App\Modules\V1\TalentApplications\Presentation\Http\Resources\TalentReviewFaqResource;
 use App\Modules\V1\Talents\Application\UseCases\GetTalentProfileUseCase;
+use App\Settings\PaidServicesSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,6 +24,13 @@ class TalentApplicationController extends Controller
     /**
      * @response 404 scenario="Application not submitted" {"success":false,"message":"No application has been submitted yet."}
      * @response scenario="Application status" {"success":true,"data":{"id":1,"status":"under_review","status_label":"Under Review","application_status":"under_review","effective_status":"under_review","screen_state":"under_review","submitted_at":"2026-10-19T08:45:00.000000Z","review_decided_at":null,"reapply_at":null,"can_reapply":false,"is_blacklisted":false,"profile_completion_at_submission":100,"snapshot_version":1,"snapshot_captured_at":"2026-10-19T08:45:00.000000Z","submitted_cv":{"id":10,"file_name":"ahmed-cv.pdf","download_url":"http://localhost:8000/api/v1/talent/profile/media/10/download"},"evaluation_is_available":false,"interview":null,"current_interview":null,"interview_history":[],"faqs":[]}}
+     *
+     * @responseField evaluation_purchase object|null Purchase metadata for the available evaluation report; null until a report exists.
+     * @responseField evaluation_purchase.service string Paid service identifier.
+     * @responseField evaluation_purchase.price object Current admin-configured amount and currency, available before checkout.
+     * @responseField evaluation_purchase.is_purchased boolean Whether the authenticated talent has already purchased access.
+     * @responseField evaluation_purchase.includes_cv_review boolean Whether the paid report includes the CV review shown in the design.
+     * @responseField evaluation_purchase.skips_reapply_waiting_period boolean Whether this service is configured to bypass the reapplication waiting period.
      */
     public function show(
         Request $request,
@@ -30,6 +39,7 @@ class TalentApplicationController extends Controller
         TalentReviewFaqService $faqs,
         InterviewStateSynchronizer $synchronizer,
         TalentEvaluationAccessService $evaluationAccess,
+        PaidServicesSettings $paidServices,
     ): JsonResponse {
         $profile = $profiles->execute($request->user()->id);
         $application = $applications->execute($profile->id);
@@ -44,7 +54,24 @@ class TalentApplicationController extends Controller
         ]);
         $resource = new TalentApplicationResource($application);
         $data = $resource->resolve($request);
-        $data['evaluation_is_available'] = $evaluationAccess->status($profile)['can_view'];
+        $evaluationStatus = $evaluationAccess->status($profile);
+        $evaluationApplication = $evaluationAccess->evaluationApplication($profile);
+        $evaluationService = $evaluationApplication === null
+            ? null
+            : $evaluationAccess->service($evaluationApplication);
+        $skipsReapplyWaitingPeriod = $evaluationService === PaidServiceEnum::DETAILED_REJECTION_FEEDBACK
+            && $paidServices->detailed_rejection_feedback_skips_reapply_waiting_period;
+        $data['evaluation_is_available'] = $evaluationStatus['can_view'];
+        if ($skipsReapplyWaitingPeriod && $evaluationStatus['can_view'] && ! $data['is_blacklisted']) {
+            $data['can_reapply'] = true;
+        }
+        $data['evaluation_purchase'] = $evaluationService === null ? null : [
+            'service' => $evaluationService->value,
+            'price' => $evaluationService->price($paidServices),
+            'is_purchased' => $evaluationStatus['can_view'],
+            'includes_cv_review' => $evaluationService === PaidServiceEnum::DETAILED_REJECTION_FEEDBACK,
+            'skips_reapply_waiting_period' => $skipsReapplyWaitingPeriod,
+        ];
         $data['faqs'] = TalentReviewFaqResource::collection(
             $faqs->activeForScreen($data['screen_state']),
         )->resolve($request);

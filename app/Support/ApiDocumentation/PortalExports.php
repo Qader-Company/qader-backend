@@ -384,8 +384,11 @@ class PortalExports
         array $operation,
     ): array {
         if ($uri === '/api/v1/talent/onboarding/personal-information' && $method === 'post') {
-            foreach ($operation['requestBody']['content'] ?? [] as &$content) {
+            foreach (array_keys($operation['requestBody']['content'] ?? []) as $contentType) {
+                $content = &$operation['requestBody']['content'][$contentType];
                 if (! isset($content['schema']['properties']['cv'])) {
+                    unset($content);
+
                     continue;
                 }
 
@@ -394,8 +397,8 @@ class PortalExports
                     $content['schema']['required'] ?? [],
                     static fn (string $field): bool => $field !== 'cv',
                 ));
+                unset($content);
             }
-            unset($content);
         }
 
         if ($uri === '/api/v1/talent/onboarding' && $method === 'get') {

@@ -55,6 +55,9 @@
 | `paid_services.qader_expert_opinion_currency` | Currency code | `EGP` | Admin مخول | عملة خدمة Qader Expert Opinion |
 | `paid_services.detailed_rejection_feedback_price` | Positive decimal | `100` | Admin مخول | سعر فتح Detailed Rejection Feedback للموهبة |
 | `paid_services.detailed_rejection_feedback_currency` | Currency code | `EGP` | Admin مخول | عملة خدمة Detailed Rejection Feedback |
+| `paid_services.detailed_rejection_feedback_skips_reapply_waiting_period` | Boolean | `false` | Admin مخول | هل شراء Detailed Rejection Feedback يسمح بتجاوز فترة انتظار إعادة التقديم |
+
+هذا الإعداد لا يعدل `reapply_at` للمحاولة المرفوضة. عند تفعيله، لا يسمح بمحاولة جديدة قبل التاريخ إلا بعد Payment ناجحة لنفس Talent Application، ولا يتجاوز الـBlacklist.
 | `paid_services.profile_expert_review_price` | Positive decimal | `10` | Admin مخول | سعر Profile Expert Review للموهبة |
 | `paid_services.profile_expert_review_currency` | Currency code | `USD` | Admin مخول | عملة خدمة Profile Expert Review |
 
@@ -293,6 +296,7 @@ return new class extends SettingsMigration
         $this->migrator->add('paid_services.qader_expert_opinion_currency', 'EGP');
         $this->migrator->add('paid_services.detailed_rejection_feedback_price', 100);
         $this->migrator->add('paid_services.detailed_rejection_feedback_currency', 'EGP');
+        $this->migrator->add('paid_services.detailed_rejection_feedback_skips_reapply_waiting_period', false);
         $this->migrator->add('paid_services.profile_expert_review_price', 10);
         $this->migrator->add('paid_services.profile_expert_review_currency', 'USD');
     }

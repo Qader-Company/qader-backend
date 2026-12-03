@@ -27,6 +27,7 @@ return [
         'qader_expert_opinion_currency' => 'عملة رأي خبير قادر',
         'detailed_rejection_feedback_price' => 'سعر تقرير الرفض التفصيلي',
         'detailed_rejection_feedback_currency' => 'عملة تقرير الرفض التفصيلي',
+        'detailed_rejection_feedback_skips_reapply_waiting_period' => 'تقرير الرفض المدفوع يتجاوز فترة انتظار إعادة التقديم',
         'profile_expert_review_price' => 'سعر مراجعة الملف بواسطة خبير',
         'profile_expert_review_currency' => 'عملة مراجعة الملف بواسطة خبير',
     ],

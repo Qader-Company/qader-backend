@@ -2,6 +2,7 @@
 
 namespace App\Modules\V1\HiringRequests\Domain\Models;
 
+use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferPartyEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
@@ -14,9 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class HiringOffer extends Model
 {
     protected $fillable = [
-        'request_item_id', 'proposed_by', 'salary_amount', 'currency_id', 'work_type',
+        'request_item_id', 'proposed_by', 'sent_by_admin_id', 'salary_amount', 'currency_id', 'work_type',
         'work_mode', 'work_start_day', 'work_end_day', 'hybrid_work_days',
-        'work_hours', 'notice_period_days', 'work_location', 'work_latitude', 'work_longitude',
+        'work_start_time', 'work_end_time', 'work_hours', 'notice_period_days',
+        'work_location', 'work_latitude', 'work_longitude',
         'status', 'sent_at', 'response_due_at', 'responded_at',
     ];
 
@@ -48,5 +50,10 @@ class HiringOffer extends Model
     public function currency(): BelongsTo
     {
         return $this->belongsTo(Currency::class);
+    }
+
+    public function sentByAdmin(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'sent_by_admin_id');
     }
 }

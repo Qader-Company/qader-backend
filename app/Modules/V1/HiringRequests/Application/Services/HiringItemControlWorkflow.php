@@ -20,7 +20,9 @@ class HiringItemControlWorkflow
         'hiringRequest.workspace.media', 'hiringRequest.workspace.industries.translations',
         'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations',
         'talent.user', 'jobTitle', 'latestOffer.currency.translations',
-        'offers.currency.translations', 'interview',
+        'latestOffer.sentByAdmin.user', 'offers.currency.translations',
+        'offers.sentByAdmin.user', 'interview',
+        'events.actor',
     ];
 
     public function __construct(

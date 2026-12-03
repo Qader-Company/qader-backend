@@ -1,9 +1,9 @@
 # S07 — العقود والمدفوعات
 
-> حالة التنفيذ بتاريخ 25 نوفمبر 2026: تم تنفيذ أساس دفع الخدمات الرقمية المستقل عن المزود، والجداول الثلاثة، ومسارات Checkout والحالة والـWebhook، وربط فتح التقارير بالدفع. ما زال Adapter بوابة Production مؤجلًا لحين اختيار البوابة. التفاصيل في `S07-contracts-payments-implementation.ar.md`.
+> حالة التنفيذ بتاريخ 3 ديسمبر 2026: تم تنفيذ أساس دفع الخدمات الرقمية المستقل عن المزود، وإكمال طلب التعيين، وHired Talents، وSuggested Replacements، وCancellation Details. Payment Confirmation وReceipt Upload ملغيان من التدفق الحالي. ما زال Adapter بوابة Production مؤجلًا لحين اختيار البوابة. التفاصيل في `S07-contracts-payments-implementation.ar.md`.
 
 الحالة: **تم تبسيط تصميم الدفع وأصبح جاهزًا للتنفيذ بعد اختيار المزود**
-تاريخ آخر قرار: 25 نوفمبر 2026
+تاريخ آخر قرار: 3 ديسمبر 2026
 النطاق العام: التعاقد والدفع والحالات الظاهرة في تصميم البورتالات.
 
 ## 1. قاعدة هذه الخطة
@@ -243,9 +243,8 @@ flowchart TD
 
 - Contract lifecycle منفذ.
 - Adapter بوابة Production؛ أساس الدفع العام للخدمات الرقمية منفذ، والمزود الحقيقي مؤجل لحين تحديده.
-- Receipt upload مرتبط بطلب تعيين.
-- ربط Hired Talents بالعناصر المقبولة من طلب تعيين مكتمل.
-- شراء الخدمات المدفوعة الظاهرة في Figma.
+- Receipt upload مرتبط بطلب تعيين، وهو ملغي من التدفق الحالي.
+- Payment Confirmation داخل البورتال، وهو ملغي من التدفق الحالي.
 
 ## 7. القرارات المعتمدة وحدود التنفيذ
 
@@ -826,4 +825,4 @@ start_date = latest_accepted_offer.responded_at + latest_accepted_offer.notice_p
 6. ربط الدفع بإظهار التقارير الثلاثة.
 7. Reconciliation مجدول واختبارات Docker.
 
-المتبقي هو Adapter بوابة Production وبيانات اعتمادها وتجربة Sandbox وتحديث OpenAPI النهائي بعد اعتماد المزود. Action إكمال Hiring Request وHired Talents تظل دورة مستقلة عن الدفع الإلكتروني. Platform Settings وأسعار الخدمات منفذة بالفعل.
+تم تنفيذ Action إكمال Hiring Request وHired Talents، وهما دورة مستقلة عن الدفع الإلكتروني. كما نُفذت Suggested Replacements وCancellation Details دون إضافة حالات أوجداول مشتقة. المتبقي هو Adapter بوابة Production وبيانات اعتمادها وتجربة Sandbox وتحديث OpenAPI النهائي بعد اعتماد المزود. Platform Settings وأسعار الخدمات منفذة بالفعل، بينما Payment Confirmation وReceipt Upload ملغيان.

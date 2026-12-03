@@ -6,11 +6,12 @@ use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Modules\V1\TalentMarketplace\Application\Services\TalentMarketplaceService;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Requests\ListTalentMarketplaceRequest;
+use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentExpertOpinionResource;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentMarketplaceCardResource;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentMarketplaceDetailsResource;
-use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentExpertOpinionResource;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TalentMarketplaceController extends Controller
@@ -43,6 +44,19 @@ class TalentMarketplaceController extends Controller
         return ApiResponse::success(new TalentMarketplaceDetailsResource(
             $service->details($request->user(), $workspace, $talent),
         ));
+    }
+
+    public function suggestedReplacements(
+        Request $request,
+        Workspace $workspace,
+        int $item,
+        TalentMarketplaceService $service,
+    ): JsonResponse {
+        return ApiResponse::success([
+            'suggested_replacements' => TalentMarketplaceCardResource::collection(
+                $service->suggestedReplacements($request->user(), $workspace, $item),
+            ),
+        ]);
     }
 
     /**

@@ -8,6 +8,9 @@ use App\Modules\V1\Cities\Domain\Models\City;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
+use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestStatusEnum;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\Languages\Domain\Models\Language;
 use App\Modules\V1\Skills\Domain\Models\Skill;
@@ -30,6 +33,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class TalentMarketplaceService
@@ -107,6 +111,46 @@ class TalentMarketplaceService
         );
 
         return $talent;
+    }
+
+    public function suggestedReplacements(User $user, Workspace $workspace, int $itemId): Collection
+    {
+        $member = $this->access->authorize(
+            $user,
+            $workspace,
+            ClientPermissionEnum::MARKETPLACE_VIEW->value,
+        );
+        $item = HiringRequestItem::query()
+            ->whereHas('hiringRequest', fn (Builder $request) => $request->where('workspace_id', $workspace->id))
+            ->with('talent.skills')
+            ->findOrFail($itemId);
+
+        if ($item->status !== HiringRequestItemStatusEnum::REJECTED) {
+            throw new ConflictHttpException(__('hiring.replacement_not_available'));
+        }
+
+        $skillIds = $item->talent?->skills->pluck('id')->all() ?? [];
+        $query = $this->availableQuery($workspace)
+            ->whereKeyNot($item->talent_id)
+            ->where('job_title_id', $item->job_title_id)
+            ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
+                ->whereHas('hiringRequest', fn (Builder $request) => $request
+                    ->where('workspace_id', $workspace->id)
+                    ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])))
+            ->with(self::CARD_RELATIONS);
+
+        if ($skillIds !== []) {
+            $query->withCount(['skills as matching_skills_count' => fn (Builder $skills) => $skills->whereIn('skills.id', $skillIds)])
+                ->orderByDesc('matching_skills_count');
+        }
+
+        $talents = $query->orderByDesc('years_of_experience')->orderBy('talents.id')->limit(3)->get();
+        $this->decorate(
+            $talents,
+            $this->access->allows($member, ClientPermissionEnum::TALENT_SELECTIONS_MANAGE->value),
+        );
+
+        return $talents;
     }
 
     public function expertOpinion(User $user, Workspace $workspace, Talent $talent): TalentApplication

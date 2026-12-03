@@ -70,6 +70,8 @@ class ContractConfigurationResolver
                 'work_mode' => $this->value($contractType->work_mode),
                 'work_start_day' => $this->value($contractType->work_start_day),
                 'work_end_day' => $this->value($contractType->work_end_day),
+                'work_start_time' => $contractType->work_start_time,
+                'work_end_time' => $contractType->work_end_time,
                 'hybrid_work_days' => $contractType->hybrid_work_days,
                 'work_hours' => $workHours,
                 'notice_period_days' => $talent->notice_period_days,
