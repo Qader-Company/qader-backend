@@ -30,11 +30,33 @@ class AdminTalentResource extends JsonResource
                 'phone_number' => $this->talent?->phone_number,
                 'professional_field_id' => $this->talent?->professional_field_id,
                 'job_title_id' => $this->talent?->job_title_id,
+                'job_title' => $this->talent?->jobTitle === null ? null : [
+                    'id' => $this->talent->jobTitle->id,
+                    'name' => $this->talent->jobTitle->name,
+                ],
                 'seniority_level' => $this->talent?->seniority_level?->value,
                 'years_of_experience' => $this->talent?->years_of_experience,
+                'is_profile_active' => (bool) $this->talent?->is_profile_active,
+                'expected_salary' => [
+                    'minimum' => $this->talent?->expected_salary_min,
+                    'maximum' => $this->talent?->expected_salary_max,
+                    'currency' => $this->talent?->expectedCurrency === null ? null : [
+                        'id' => $this->talent->expectedCurrency->id,
+                        'code' => $this->talent->expectedCurrency->code,
+                        'symbol' => $this->talent->expectedCurrency->symbol,
+                        'name' => $this->talent->expectedCurrency->name,
+                    ],
+                ],
             ],
+            'submitted_at' => $this->submitted_at,
+            'reviewer' => $this->assignedAdmin === null
+                ? null
+                : new AdminSummaryResource($this->assignedAdmin),
             'decision' => [
                 'decided_at' => $this->review_decided_at,
+                'decided_by' => $this->reviewDecidedBy === null
+                    ? null
+                    : new AdminSummaryResource($this->reviewDecidedBy),
                 'reapply_at' => $this->reapply_at,
                 'rejection_stage' => $applicationStatus !== 'rejected'
                     ? null

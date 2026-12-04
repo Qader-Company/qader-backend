@@ -69,6 +69,11 @@ class TalentApplication extends Model implements HasMedia
         return $this->belongsTo(Admin::class, 'assigned_admin_id');
     }
 
+    public function reviewDecidedBy(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'review_decided_by_admin_id');
+    }
+
     public function reviewerAssignments(): HasMany
     {
         return $this->hasMany(TalentApplicationReviewerAssignment::class, 'application_id');

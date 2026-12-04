@@ -99,6 +99,7 @@ return [
         ],
         'talents' => [
             'view' => 'View accepted, rejected, and blacklisted talents',
+            'manage-profile-status' => 'Activate and deactivate talent profiles',
             'manage-blacklist' => 'Add and remove talents from the blacklist',
             'manage-reapply' => 'Manage talent reapplication dates',
             'delete' => 'Delete empty talent accounts',

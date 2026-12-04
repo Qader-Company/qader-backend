@@ -39,8 +39,13 @@ class AdminTalentApplicationResource extends JsonResource
             'rejection' => $this->statusValue() !== 'rejected' ? null : [
                 'decided_at' => $this->review_decided_at,
                 'reapply_at' => $this->reapply_at,
+                'stage' => $this->relationLoaded('interviews')
+                    ? ($this->interviews->isEmpty() ? 'before_interview' : 'after_interview')
+                    : null,
                 'blacklisted' => $this->blacklistEntry !== null && $this->blacklistEntry->removed_at === null,
-                'blacklist_reason' => $this->blacklistEntry?->blacklist_reason,
+                'blacklist_reason' => $this->blacklistEntry?->removed_at === null
+                    ? $this->blacklistEntry?->blacklist_reason
+                    : null,
             ],
             'available_actions' => $this->available_actions ?? [],
         ];

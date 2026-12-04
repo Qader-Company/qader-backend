@@ -8,6 +8,8 @@ use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplicationEvent;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentBlacklistEntry;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
+use App\Modules\V1\Talents\Application\UseCases\UpdateTalentProfileStatusUseCase;
+use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Users\Application\Services\UserAccessResolver;
 use App\Modules\V1\Users\Domain\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -55,8 +57,31 @@ class AdminTalentStateService
         } elseif (($filters['rejection_stage'] ?? null) === 'after_interview') {
             $query->where('status', 'rejected')->has('interviews');
         }
+        if (isset($filters['job_title_id'])) {
+            $query->whereHas('talent', fn (Builder $q) => $q->where('job_title_id', $filters['job_title_id']));
+        }
+        if (isset($filters['reviewer_admin_id'])) {
+            $query->where('assigned_admin_id', $filters['reviewer_admin_id']);
+        }
+        if (isset($filters['decided_by_admin_id'])) {
+            $query->where('review_decided_by_admin_id', $filters['decided_by_admin_id']);
+        }
+        if (isset($filters['submitted_from'])) {
+            $query->whereDate('submitted_at', '>=', $filters['submitted_from']);
+        }
+        if (isset($filters['submitted_to'])) {
+            $query->whereDate('submitted_at', '<=', $filters['submitted_to']);
+        }
 
-        $paginator = $query->with(['talent.user', 'blacklistEntry', 'interviews'])
+        $paginator = $query->with([
+            'talent.user',
+            'talent.jobTitle',
+            'talent.expectedCurrency.translations',
+            'assignedAdmin.user',
+            'reviewDecidedBy.user',
+            'blacklistEntry',
+            'interviews',
+        ])
             ->orderBy('review_decided_at', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
             ->paginate($filters['per_page'] ?? 20);
         $paginator->setCollection($paginator->getCollection()->map(function (TalentApplication $application) use ($user): TalentApplication {
@@ -71,7 +96,17 @@ class AdminTalentStateService
     public function find(int $talentId, User $user): TalentApplication
     {
         $application = $this->applicationQuery($talentId)
-            ->with(['talent.user', 'blacklistEntry', 'interviews.evaluation.evaluator.user', 'evaluation.tips', 'evaluation.currency.translations'])
+            ->with([
+                'talent.user',
+                'talent.jobTitle',
+                'talent.expectedCurrency.translations',
+                'assignedAdmin.user',
+                'reviewDecidedBy.user',
+                'blacklistEntry',
+                'interviews.evaluation.evaluator.user',
+                'evaluation.tips',
+                'evaluation.currency.translations',
+            ])
             ->firstOrFail();
         $application->setAttribute('available_actions', $this->availableActions($application, $user));
 
@@ -151,6 +186,24 @@ class AdminTalentStateService
         });
     }
 
+    public function updateProfileStatus(
+        int $talentId,
+        bool $isActive,
+        Admin $actor,
+        UpdateTalentProfileStatusUseCase $updateStatus,
+    ): TalentApplication {
+        return DB::transaction(function () use ($talentId, $isActive, $actor, $updateStatus): TalentApplication {
+            $talent = Talent::query()->lockForUpdate()->findOrFail($talentId);
+            $updateStatus->execute($talent, $isActive);
+            $application = $this->applicationQuery($talentId)->lockForUpdate()->firstOrFail();
+            $this->event($application, $actor, 'talent_profile_status_updated', [
+                'is_profile_active' => $isActive,
+            ]);
+
+            return $this->reload($application, $actor->user);
+        });
+    }
+
     /** @return array<int, string> */
     public function availableActions(TalentApplication $application, User $user): array
     {
@@ -166,6 +219,11 @@ class AdminTalentStateService
         }
         if (! $blacklisted && $application->status === TalentApplicationStatusEnum::REJECTED && $has(AdminPermissionEnum::TALENTS_MANAGE_REAPPLY)) {
             $actions[] = 'edit_reapply';
+        }
+        if (! $blacklisted && $has(AdminPermissionEnum::TALENTS_MANAGE_PROFILE_STATUS)) {
+            $actions[] = $application->talent?->is_profile_active
+                ? 'deactivate_profile'
+                : 'activate_profile';
         }
 
         return $actions;

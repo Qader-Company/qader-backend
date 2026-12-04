@@ -137,6 +137,10 @@ class HiringRequestItemResource extends JsonResource
         $status = $this->status;
         $actions = ['view'];
 
+        if ($this->hiringRequest?->status?->value === 'completed') {
+            return $actions;
+        }
+
         if ($portal === 'talent') {
             if ($status === HiringRequestItemStatusEnum::OFFER
                 && $this->latestOffer?->status === HiringOfferStatusEnum::PENDING

@@ -2,12 +2,16 @@
 
 namespace App\Modules\V1\TalentMarketplace\Presentation\Http\Resources;
 
+use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
+use App\Settings\PaidServicesSettings;
 use Illuminate\Http\Request;
 
 class TalentMarketplaceDetailsResource extends TalentMarketplaceCardResource
 {
     public function toArray(Request $request): array
     {
+        $service = PaidServiceEnum::QADER_EXPERT_OPINION;
+
         return [
             ...parent::toArray($request),
             'professional_summary' => $this->professional_summary,
@@ -59,6 +63,11 @@ class TalentMarketplaceDetailsResource extends TalentMarketplaceCardResource
                     ])->values(),
                 ])->values()),
             'expert_opinion_is_available' => (bool) ($this->expert_opinion_is_available ?? false),
+            'expert_opinion_purchase' => [
+                'service' => $service->value,
+                'price' => $service->price(app(PaidServicesSettings::class)),
+                'is_purchased' => (bool) ($this->expert_opinion_is_available ?? false),
+            ],
         ];
     }
 }

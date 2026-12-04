@@ -29,6 +29,10 @@ class TalentApplicationResource extends JsonResource
             'status_message' => TalentApplicationScreenMessage::for($screenState),
             'submitted_at' => $this->submitted_at,
             'review_decided_at' => $this->review_decided_at,
+            'rejected_stage' => $status === TalentApplicationStatusEnum::REJECTED->value
+                && $this->relationLoaded('interviews')
+                    ? ($this->interviews->isEmpty() ? 'before_interview' : 'after_interview')
+                    : null,
             'reapply_at' => $this->reapply_at,
             'can_reapply' => $status === TalentApplicationStatusEnum::REJECTED->value
                 && ! $isBlacklisted

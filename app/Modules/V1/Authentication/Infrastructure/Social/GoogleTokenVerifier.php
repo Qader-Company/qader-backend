@@ -7,6 +7,7 @@ use App\Modules\V1\Authentication\Domain\Contracts\SocialProviderVerifierInterfa
 use Google\Client as GoogleClient;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+use Throwable;
 
 class GoogleTokenVerifier implements SocialProviderVerifierInterface
 {
@@ -18,7 +19,11 @@ class GoogleTokenVerifier implements SocialProviderVerifierInterface
             throw new ServiceUnavailableHttpException(null, 'Google sign-in is not configured.');
         }
 
-        $payload = $this->client->verifyIdToken($token);
+        try {
+            $payload = $this->client->verifyIdToken($token);
+        } catch (Throwable) {
+            throw new UnauthorizedHttpException('', __('auth.credentials_mismatch'));
+        }
 
         if (! $payload || empty($payload['sub']) || empty($payload['email'])) {
             throw new UnauthorizedHttpException('', __('auth.credentials_mismatch'));

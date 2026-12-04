@@ -68,6 +68,27 @@ class TalentProfileProgressService
             ];
         }
 
+        // A professional field is the entry point to the dynamic onboarding form.
+        // Without it there is no field policy yet, so empty policies must not make
+        // every required step look completed.
+        if ($talent->professional_field_id === null) {
+            foreach ($steps as &$step) {
+                $step['status'] = OnboardingStepStatusEnum::NOT_STARTED->value;
+                $step['status_label'] = EnumLabel::for(
+                    OnboardingStepStatusEnum::NOT_STARTED,
+                    'onboarding_step_statuses',
+                );
+            }
+            unset($step);
+
+            return [
+                'steps' => $steps,
+                'current_step' => OnboardingStepEnum::PERSONAL_INFORMATION->value,
+                'required_steps_completed' => false,
+                'completion_percentage' => 0,
+            ];
+        }
+
         $requiredComplete = collect($steps)
             ->filter(fn (array $step) => $step['required'])
             ->every(

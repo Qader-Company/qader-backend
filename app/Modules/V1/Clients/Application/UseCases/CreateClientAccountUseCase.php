@@ -19,7 +19,15 @@ class CreateClientAccountUseCase
             'type' => PortalTypeEnum::CLIENT,
         ]);
 
-        return $this->ensureProfile($user);
+        $user = $this->ensureProfile($user);
+        if (array_key_exists('phone_country_code', $attributes) || array_key_exists('phone_number', $attributes)) {
+            $user->client->forceFill([
+                'phone_country_code' => $attributes['phone_country_code'] ?? null,
+                'phone_number' => $attributes['phone_number'] ?? null,
+            ])->save();
+        }
+
+        return $user->loadMissing('client');
     }
 
     public function ensureProfile(User $user): User

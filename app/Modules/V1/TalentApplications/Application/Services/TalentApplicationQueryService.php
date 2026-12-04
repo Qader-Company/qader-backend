@@ -58,6 +58,7 @@ class TalentApplicationQueryService
                 'evaluation.evaluator.user',
                 'interview.admins.user',
                 'interview.slots',
+                'interviews:id,application_id',
                 'blacklistEntry',
             ])
             ->findOrFail($applicationId);

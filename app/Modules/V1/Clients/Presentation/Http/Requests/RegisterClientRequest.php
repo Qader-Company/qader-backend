@@ -23,6 +23,8 @@ class RegisterClientRequest extends FormRequest
                 Rule::unique('users', 'email')->where('type', PortalTypeEnum::CLIENT->value),
             ],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'phone_country_code' => ['sometimes', 'required', 'string', 'max:8', 'regex:/^\+[1-9]\d{0,3}$/'],
+            'phone_number' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^[0-9][0-9\s()-]{5,19}$/'],
         ];
     }
 }

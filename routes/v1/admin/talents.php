@@ -13,5 +13,6 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])
         Route::post('{talent}/add-to-blacklist', 'addToBlacklist')->whereNumber('talent')->middleware(AdminPermissionEnum::TALENTS_MANAGE_BLACKLIST->middleware());
         Route::post('{talent}/remove-from-blacklist', 'removeFromBlacklist')->whereNumber('talent')->middleware(AdminPermissionEnum::TALENTS_MANAGE_BLACKLIST->middleware());
         Route::patch('{talent}/edit-reapply', 'editReapply')->whereNumber('talent')->middleware(AdminPermissionEnum::TALENTS_MANAGE_REAPPLY->middleware());
+        Route::patch('{talent}/profile-status', 'updateProfileStatus')->whereNumber('talent')->middleware(AdminPermissionEnum::TALENTS_MANAGE_PROFILE_STATUS->middleware());
         Route::delete('{record}', AdminTrashDeletionController::class)->whereNumber('record')->defaults('trashResource', 'talents')->middleware(AdminPermissionEnum::TALENTS_DELETE->middleware());
     });

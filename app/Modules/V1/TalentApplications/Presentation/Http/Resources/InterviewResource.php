@@ -51,6 +51,7 @@ class InterviewResource extends JsonResource
             ])),
             'google_calendar_event_id' => $this->google_calendar_event_id,
             'meeting_url' => $this->meeting_url,
+            'rejection_reason' => $this->rejected_slots_reason,
             'started_at' => $this->started_at,
             'completed_at' => $this->completed_at,
             'evaluation' => $this->whenLoaded(

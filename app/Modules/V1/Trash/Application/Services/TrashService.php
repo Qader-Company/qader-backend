@@ -138,6 +138,7 @@ class TrashService
             'status' => $this->scalar($model->getAttribute('status')),
             'is_active' => $model->getAttribute('is_active'),
             'deleted_at' => $model->deleted_at?->toIso8601String(),
+            'created_at' => $model->created_at?->toIso8601String(),
             'scheduled_removal_at' => $model->deleted_at?->copy()->addDays(max(1, $this->settings->retention_days))->toIso8601String(),
             'deleted_by' => $event?->actor ? [
                 'id' => $event->actor->getKey(),
@@ -172,8 +173,21 @@ class TrashService
             'admins' => ['email' => $model->user?->email, 'phone' => trim($model->phone_country_code.' '.$model->phone_number), 'roles' => $model->user?->roles?->pluck('name')->values()],
             'clients' => ['email' => $model->user?->email, 'phone' => trim($model->phone_country_code.' '.$model->phone_number), 'workspaces_count' => $model->ownedWorkspaces()->withTrashed()->count()],
             'roles' => ['users_count' => DB::table('model_has_roles')->where('role_id', $model->getKey())->count()],
-            'workspace-roles' => ['users_count' => DB::table('workspace_member_roles')->where('workspace_role_id', $model->getKey())->count()],
-            'team' => ['email' => $model->client?->user?->email, 'phone' => trim(($model->client?->phone_country_code ?? '').' '.($model->client?->phone_number ?? '')), 'roles' => $model->roles->pluck('name_en')->values()],
+            'workspace-roles' => ['users_count' => DB::table('workspace_member_roles')
+                ->join('workspace_members', 'workspace_members.id', '=', 'workspace_member_roles.workspace_member_id')
+                ->where('workspace_member_roles.workspace_role_id', $model->getKey())
+                ->whereNull('workspace_members.removed_from_trash_at')
+                ->count()],
+            'team' => [
+                'email' => $model->client?->user?->email,
+                'phone' => trim(($model->client?->phone_country_code ?? '').' '.($model->client?->phone_number ?? '')),
+                'roles' => DB::table('workspace_member_roles')
+                    ->join('workspace_roles', 'workspace_roles.id', '=', 'workspace_member_roles.workspace_role_id')
+                    ->where('workspace_member_roles.workspace_member_id', $model->getKey())
+                    ->orderBy('workspace_roles.id')
+                    ->pluck('workspace_roles.name_en')
+                    ->values(),
+            ],
             'workspaces' => ['industries' => $model->industries->pluck('name')->values(), 'professional_fields' => $model->professionalFields->pluck('name')->values()],
             'help-requests' => ['workspace' => $model->workspace?->name, 'help_type' => $this->scalar($model->help_type)],
             default => [],

@@ -11,6 +11,8 @@ use App\Modules\V1\TalentApplications\Presentation\Http\Requests\EditTalentReapp
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\ListAdminTalentsRequest;
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\RemoveTalentFromBlacklistRequest;
 use App\Modules\V1\TalentApplications\Presentation\Http\Resources\AdminTalentResource;
+use App\Modules\V1\Talents\Application\UseCases\UpdateTalentProfileStatusUseCase;
+use App\Modules\V1\Talents\Presentation\Http\Requests\UpdateTalentProfileStatusRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -88,6 +90,24 @@ class AdminTalentController extends Controller
                 $actors->resolve($request->user()),
             )),
             __('talents.blacklist.reapply_updated'),
+        );
+    }
+
+    public function updateProfileStatus(
+        UpdateTalentProfileStatusRequest $request,
+        int $talent,
+        AdminApplicationActor $actors,
+        AdminTalentStateService $service,
+        UpdateTalentProfileStatusUseCase $updateStatus,
+    ): JsonResponse {
+        return ApiResponse::updated(
+            new AdminTalentResource($service->updateProfileStatus(
+                $talent,
+                $request->boolean('is_profile_active'),
+                $actors->resolve($request->user()),
+                $updateStatus,
+            )),
+            __('talents.profile.status_updated'),
         );
     }
 }

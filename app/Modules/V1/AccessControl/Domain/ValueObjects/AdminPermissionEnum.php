@@ -55,6 +55,7 @@ enum AdminPermissionEnum: string implements PermissionDefinition
     case INTERVIEWS_DECIDE = 'admin.interviews.decide';
 
     case TALENTS_VIEW = 'admin.talents.view';
+    case TALENTS_MANAGE_PROFILE_STATUS = 'admin.talents.manage-profile-status';
     case TALENTS_MANAGE_BLACKLIST = 'admin.talents.manage-blacklist';
     case TALENTS_MANAGE_REAPPLY = 'admin.talents.manage-reapply';
     case TALENTS_DELETE = 'admin.talents.delete';

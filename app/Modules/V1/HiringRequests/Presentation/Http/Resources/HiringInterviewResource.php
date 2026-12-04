@@ -36,6 +36,7 @@ class HiringInterviewResource extends JsonResource
                 'responded_at' => $this->talent_responded_at,
             ],
             'meeting_url' => $this->meeting_url,
+            'meeting_provider' => $this->meetingProvider(),
             'can_join' => filled($this->meeting_url)
                 && in_array($this->status, [HiringInterviewStatusEnum::CONFIRMED, HiringInterviewStatusEnum::IN_PROGRESS], true)
                 && now()->betweenIncluded($this->starts_at, $this->ends_at),
@@ -76,5 +77,16 @@ class HiringInterviewResource extends JsonResource
     private function value(mixed $value): mixed
     {
         return $value instanceof BackedEnum ? $value->value : $value;
+    }
+
+    private function meetingProvider(): ?string
+    {
+        if (blank($this->meeting_url)) {
+            return null;
+        }
+
+        return str_contains((string) parse_url($this->meeting_url, PHP_URL_HOST), 'meet.google.com')
+            ? 'google_meet'
+            : 'video_call';
     }
 }
