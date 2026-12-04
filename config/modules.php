@@ -58,6 +58,7 @@ return [
 
         'client' => [
             ['prefix' => 'client/master-data', 'file' => 'master-data.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
+            ['prefix' => 'client/workspaces', 'file' => 'search.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/access-control', 'file' => 'access-control.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/workspaces', 'file' => 'workspaces.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/workspaces', 'file' => 'hiring-requests.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
@@ -70,6 +71,12 @@ return [
         ],
 
         'talent' => [
+            [
+                'prefix' => 'talent/search',
+                'file' => 'search.php',
+                'api_key' => true,
+                'middlewares' => ['auth:sanctum', 'abilities:access,talent'],
+            ],
             [
                 'prefix' => 'talent',
                 'file' => 'hiring.php',

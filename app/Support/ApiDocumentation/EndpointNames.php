@@ -30,7 +30,7 @@ class EndpointNames
             };
         }
 
-        array_shift($parts); // Portal.
+        $portal = array_shift($parts);
         $module = $parts[0];
         if ($module === '{workspace}' && ($parts[1] ?? null) === 'notifications') {
             $module = 'notifications'; // Client notifications: /client/{workspace}/notifications.
@@ -42,8 +42,8 @@ class EndpointNames
                 : 'Get Admin Dashboard';
         }
 
-        if ($module === 'search') {
-            return 'Search Admin Portal';
+        if ($module === 'search' || ($portal === 'client' && ($parts[2] ?? null) === 'search')) {
+            return 'Search '.Str::headline($portal).' Portal';
         }
 
         if ($module === 'notifications') {
