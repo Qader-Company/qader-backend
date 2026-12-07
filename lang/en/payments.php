@@ -11,4 +11,7 @@ return [
     'evaluation_not_purchasable' => 'This evaluation is not available for purchase.',
     'unsupported_currency' => 'Currency :currency is not supported by the payment system.',
     'invalid_amount' => 'The payment amount is invalid.',
+    'gateway_configuration_incomplete' => 'The payment gateway configuration is incomplete.',
+    'gateway_unavailable' => 'The payment gateway is temporarily unavailable. Please try again.',
+    'invalid_gateway_response' => 'The payment gateway returned an invalid response.',
 ];

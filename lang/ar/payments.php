@@ -11,4 +11,7 @@ return [
     'evaluation_not_purchasable' => 'هذا التقييم غير متاح للشراء.',
     'unsupported_currency' => 'العملة :currency غير مدعومة في نظام الدفع.',
     'invalid_amount' => 'قيمة الدفع غير صحيحة.',
+    'gateway_configuration_incomplete' => 'إعدادات بوابة الدفع غير مكتملة.',
+    'gateway_unavailable' => 'بوابة الدفع غير متاحة مؤقتًا. حاول مرة أخرى.',
+    'invalid_gateway_response' => 'أعادت بوابة الدفع استجابة غير صحيحة.',
 ];

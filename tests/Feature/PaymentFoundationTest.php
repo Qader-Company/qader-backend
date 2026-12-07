@@ -137,6 +137,31 @@ class PaymentFoundationTest extends TestCase
         $this->assertSame('processed', PaymentWebhookEvent::query()->firstOrFail()->processing_status->value);
     }
 
+    public function test_webhook_without_provider_reference_finds_the_attempt_by_gateway_request_id(): void
+    {
+        [, $firstAttempt] = $this->processingPaymentAttempt();
+        [, $targetAttempt] = $this->processingPaymentAttempt();
+        $payload = json_encode([
+            'event_id' => 'evt-gateway-request-fallback',
+            'event_type' => 'payment.processing',
+            'gateway_request_id' => $targetAttempt->gateway_request_id,
+            'provider_reference' => null,
+            'status' => 'processing',
+            'amount_minor' => 1000,
+            'currency' => 'USD',
+        ], JSON_THROW_ON_ERROR);
+        $request = Request::create('/webhook', 'POST', [], [], [], [
+            'HTTP_X_PAYMENT_SIGNATURE' => hash_hmac('sha256', $payload, 'test-payment-secret'),
+            'CONTENT_TYPE' => 'application/json',
+        ], $payload);
+        Queue::fake();
+
+        $event = app(ProcessPaymentWebhookService::class)->handle('fake', $request);
+
+        $this->assertNotSame($firstAttempt->id, $event->payment_attempt_id);
+        $this->assertSame($targetAttempt->id, $event->payment_attempt_id);
+    }
+
     public function test_late_failed_webhook_cannot_reverse_a_paid_payment(): void
     {
         [$payment, $attempt] = $this->processingPaymentAttempt();

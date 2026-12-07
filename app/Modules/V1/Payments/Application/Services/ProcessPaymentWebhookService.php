@@ -90,10 +90,12 @@ class ProcessPaymentWebhookService
 
     private function attempt(string $provider, PaymentWebhookData $data): PaymentAttempt
     {
-        $attempt = PaymentAttempt::query()
-            ->where('provider', $provider)
-            ->when($data->providerReference, fn ($query) => $query->where('provider_reference', $data->providerReference))
-            ->first();
+        $attempt = $data->providerReference === null
+            ? null
+            : PaymentAttempt::query()
+                ->where('provider', $provider)
+                ->where('provider_reference', $data->providerReference)
+                ->first();
 
         $attempt ??= PaymentAttempt::query()
             ->where('provider', $provider)

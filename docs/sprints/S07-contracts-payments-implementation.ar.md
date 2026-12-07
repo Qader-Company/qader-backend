@@ -27,7 +27,7 @@
 | Payment Confirmation وReceipt Upload | ملغيان | دفع التعاقد وتأكيده يتمان خارج البورتال ولا يحفظ إيصال داخل النظام |
 | أساس دفع الخدمات الرقمية | منفذ | مستقل عن مزود الدفع ويستخدم ثلاثة جداول فقط |
 | ربط التقارير بالدفع | منفذ | Expert Opinion للعميل وتقييما القبول والرفض للموهبة |
-| بوابة دفع Production | غير منفذة | تنتظر اعتماد المزود وبيانات Sandbox |
+| بوابة دفع Production | منفذة برمجيًا | تم تنفيذ Kashier Payment Sessions وWebhook الموقع وReconciliation؛ ينتظر اختبار Sandbox ببيانات Test |
 
 هذا الملف يوثق ما يعمل فعليًا ويحدد الباقي بوضوح؛ لا يعتبر الأجزاء المخططة منفذة.
 
@@ -399,11 +399,17 @@ client.marketplace.view
 - Scheduler يشغل Reconciliation كل خمس دقائق.
 - توجد Rate Limit مستقلة للـWebhook.
 
-## 11. الـAdapter الحالي والمتبقي للإنتاج
+## 11. الـAdapters الحالية والمتبقي للإنتاج
 
-`FakePaymentGateway` متاح في `local` و`testing` فقط، ويرفض العمل في Production.
+`FakePaymentGateway` متاح في `local` و`testing` فقط، ويرفض العمل في Production. وتم تنفيذ `KashierPaymentGateway` ليقدم:
 
-عند اختيار Paymob أومويسر أوStripe يضاف Adapter واحد يطبق:
+- إنشاء Hosted Payment Session وإرجاع `sessionUrl` في نفس Response الحالية.
+- توقيع Webhook الرسمي باستخدام `x-kashier-signature` وPayment API Key.
+- تحويل حالات Kashier إلى الحالات الداخلية دون الثقة في Redirect.
+- الاستعلام عن Payment Session للمطابقة الاحتياطية.
+- عدم تخزين أوإرجاع Secret Key أوPayment API Key.
+
+أي مزود إضافي مستقبلًا يضاف كـAdapter جديد يطبق:
 
 ```php
 interface PaymentGatewayInterface
@@ -416,13 +422,12 @@ interface PaymentGatewayInterface
 }
 ```
 
-لا تحتاج الجداول أوBusiness Flow إلى تغيير عند إضافة المزود. المطلوب للإنتاج:
+لا تحتاج الجداول أوBusiness Flow إلى تغيير عند إضافة المزود. المتبقي لتشغيل Kashier فعليًا:
 
-1. اعتماد المزود.
-2. إضافة Adapter وConfig الأسرار.
-3. تطبيق إنشاء Checkout والتحقق من توقيع Webhook والاستعلام عن العملية.
-4. تثبيت Return URLs مع الـFrontend.
-5. تنفيذ Sandbox end-to-end.
+1. إضافة Merchant ID وPayment API Key وSecret Key الخاصة ببيئة Test.
+2. تثبيت Redirect URL مع الـFrontend.
+3. تسجيل `POST /api/v1/webhooks/payments/kashier` داخل Kashier Dashboard.
+4. تنفيذ Sandbox end-to-end للخدمات الثلاث وEGP وUSD.
 
 ## 12. الملفات الأساسية
 
@@ -445,6 +450,7 @@ database/seeders/ContractTypeSeeder.php
 lang/ar/payments.php
 lang/en/payments.php
 tests/Feature/PaymentFoundationTest.php
+tests/Unit/KashierPaymentGatewayTest.php
 tests/Feature/ClientTalentMarketplaceFlowTest.php
 tests/Feature/TalentEvaluationReadTest.php
 ```
@@ -463,11 +469,11 @@ tests/Feature/TalentEvaluationReadTest.php
 - فتح التقرير الصحيح بعد Payment ناجحة.
 - استقلال شراء Talent Application عن المحاولات الأخرى.
 
-آخر تشغيل مركز وقت تنفيذ أساس الدفع:
+آخر تشغيل مركز لتكامل الدفع:
 
 ```text
-12 tests passed
-105 assertions
+15 tests passed
+66 assertions
 ```
 
 ## 14. أوامر التطبيق عبر Docker
@@ -490,11 +496,12 @@ PAYMENT_FAKE_WEBHOOK_SECRET=change-this-local-secret
 PAYMENT_WEBHOOK_RATE_LIMIT=120
 ```
 
-في Production لا يضبط `PAYMENT_GATEWAY=fake`. قبل إضافة Adapter حقيقي يرجع Checkout استجابة `503` واضحة بدل إنشاء عملية وهمية.
+إعداد Kashier Test/Live موثق بالكامل في `S07-kashier-payment-integration-plan.ar.md`. في Production لا يضبط `PAYMENT_GATEWAY=fake`.
 
 ## 15. المتبقي لإغلاق S07 كاملًا
 
-1. إضافة Adapter بوابة الدفع التي ستعتمد للإنتاج وتجربتها على Sandbox.
-2. إعادة توليد OpenAPI واستيراده في Apidog بعد اعتماد المزود.
+1. توفير بيانات Kashier Test وتنفيذ سيناريوهات Sandbox الفعلية.
+2. تثبيت Redirect URL وتسجيل Webhook URL في Dashboard.
+3. إعادة توليد OpenAPI واستيراده في Apidog بعد تثبيت الإعدادات التشغيلية.
 
 لا يدخل ضمن المتبقي توقيع إلكتروني أوPayment Confirmation أوReceipt Upload أوحفظ عقد أوإيصال دفع التعاقد؛ هذه الأجزاء ملغاة من التدفق الحالي بقرار صريح.
