@@ -33,6 +33,8 @@ class HiringRequestItemResource extends JsonResource
         $cancellationEvent = $this->relationLoaded('events')
             ? $this->events->firstWhere('action', 'item_cancelled')
             : null;
+        $holdEvent = $this->event('item_held');
+        $rejectionEvent = $this->rejectionEvent();
 
         return [
             'id' => $this->id,
@@ -91,12 +93,13 @@ class HiringRequestItemResource extends JsonResource
             ] : []),
             'available_actions' => $this->available_actions ?? $this->actions($request),
             'rejection_reason' => $this->rejection_reason,
+            'rejected_by' => $this->actor($rejectionEvent),
+            'rejected_at' => $rejectionEvent?->created_at,
             'hold_reason' => $this->hold_reason,
+            'held_by' => $this->actor($holdEvent),
+            'held_at' => $holdEvent?->created_at,
             'cancellation_reason' => $this->cancellation_reason,
-            'cancelled_by' => $cancellationEvent?->actor === null ? null : [
-                'id' => $cancellationEvent->actor->id,
-                'full_name' => trim($cancellationEvent->actor->first_name.' '.$cancellationEvent->actor->last_name),
-            ],
+            'cancelled_by' => $this->actor($cancellationEvent),
             'cancelled_at' => $cancellationEvent?->created_at,
             'updated_at' => $this->updated_at,
         ];
@@ -229,8 +232,49 @@ class HiringRequestItemResource extends JsonResource
     {
         return ! in_array($status, [
             HiringRequestItemStatusEnum::PENDING,
+            HiringRequestItemStatusEnum::ON_HOLD,
             HiringRequestItemStatusEnum::REJECTED, HiringRequestItemStatusEnum::CANCELLED,
             HiringRequestItemStatusEnum::COMPLETED,
         ], true);
+    }
+
+    private function event(string $action): mixed
+    {
+        if (! $this->relationLoaded('events')) {
+            return null;
+        }
+
+        return $this->events->firstWhere('action', $action);
+    }
+
+    private function rejectionEvent(): mixed
+    {
+        if (! $this->relationLoaded('events')) {
+            return null;
+        }
+
+        return $this->events->first(function ($event): bool {
+            if ($event->action === 'offer_rejected') {
+                return true;
+            }
+
+            return in_array($event->action, [
+                'offer_responded_on_behalf',
+                'decision_recorded',
+                'decision_recorded_on_behalf',
+            ], true) && data_get($event->data, 'decision') === 'rejected';
+        });
+    }
+
+    private function actor(mixed $event): ?array
+    {
+        if ($event?->actor === null) {
+            return null;
+        }
+
+        return [
+            'id' => $event->actor->id,
+            'full_name' => trim($event->actor->first_name.' '.$event->actor->last_name),
+        ];
     }
 }

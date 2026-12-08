@@ -92,7 +92,12 @@ class TrashRelationshipGuard
     /** @return array{0: string, 1: array<string, int>} */
     private function guardWorkspaceRole(Model $role): array
     {
-        $count = DB::table('workspace_member_roles')->where('workspace_role_id', $role->getKey())->count();
+        $count = DB::table('workspace_member_roles')
+            ->join('workspace_members', 'workspace_members.id', '=', 'workspace_member_roles.workspace_member_id')
+            ->where('workspace_member_roles.workspace_role_id', $role->getKey())
+            ->whereNull('workspace_members.deleted_at')
+            ->whereNull('workspace_members.removed_from_trash_at')
+            ->count();
 
         return [__('trash.role_has_members'), $count > 0 ? ['workspace_members' => $count] : []];
     }

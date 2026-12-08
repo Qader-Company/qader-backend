@@ -7,11 +7,13 @@ use App\Modules\V1\JobForms\Application\Services\JobFormWorkflow;
 use App\Modules\V1\JobForms\Domain\Models\JobPosting;
 use App\Modules\V1\JobForms\Domain\ValueObjects\JobFormVersionStatusEnum;
 use App\Modules\V1\JobForms\Domain\ValueObjects\JobPublishingStatusEnum;
+use App\Modules\V1\JobForms\Presentation\Http\Resources\JobSubmissionResource;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\ProfessionalFields\Domain\Models\ProfessionalField;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -57,6 +59,19 @@ class JobFormSubmissionIdempotencyTest extends TestCase
             ...$this->submissionData($key),
             'phone_number' => '1009999999',
         ]);
+    }
+
+    public function test_submission_resource_returns_the_cv_size(): void
+    {
+        $submission = app(JobFormWorkflow::class)->submit(
+            $this->publishedPosting(),
+            $this->submissionData((string) Str::uuid()),
+        )->fresh()->load('media');
+
+        $data = (new JobSubmissionResource($submission))->resolve(Request::create('/'));
+
+        $this->assertSame($submission->getFirstMedia('cv')->size, $data['cv']['size']);
+        $this->assertGreaterThan(0, $data['cv']['size']);
     }
 
     private function publishedPosting(): JobPosting

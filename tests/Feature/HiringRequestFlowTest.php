@@ -560,6 +560,70 @@ class HiringRequestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.meta.total', 1)
             ->assertJsonPath('data.items.0.company.name', 'Hiring Workspace');
+
+        $this->getJson('/api/v1/talent/onboarding/application')
+            ->assertOk()
+            ->assertJsonPath('data.active_hiring_processes.value', 1)
+            ->assertJsonPath('data.active_hiring_processes.current_period_count', 1)
+            ->assertJsonPath('data.active_hiring_processes.previous_period_count', 0)
+            ->assertJsonPath('data.active_hiring_processes.trend_percentage', null)
+            ->assertJsonPath('data.active_hiring_processes.period', 'month');
+    }
+
+    public function test_non_hybrid_counter_offer_accepts_empty_hybrid_work_days(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('remote-counter-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
+            'salary_amount' => 6600,
+            'currency_id' => $this->currency->id,
+            'work_type' => 'full_time',
+            'work_mode' => 'remote',
+            'work_start_day' => 'sunday',
+            'work_end_day' => 'thursday',
+            'hybrid_work_days' => [],
+            'work_hours' => 8,
+            'notice_period_days' => 30,
+        ])->assertOk()
+            ->assertJsonPath('data.offer.work_mode', 'remote')
+            ->assertJsonPath('data.offer.hybrid_work_days', []);
+    }
+
+    public function test_hold_and_rejection_return_actor_and_timestamp_without_invalid_hold_action(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('item-state-details-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        $held = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/hold", [
+            'reason' => 'Waiting for the client.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'on_hold')
+            ->assertJsonPath('data.held_by.id', $admin->user_id)
+            ->assertJsonPath('data.held_by.full_name', 'Hiring Admin')
+            ->assertJsonPath('data.held_at', fn ($value): bool => is_string($value) && $value !== '')
+            ->json('data');
+
+        $this->assertNotContains('hold', $held['available_actions']);
+        $this->assertContains('resume', $held['available_actions']);
+
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/resume")->assertOk();
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/offers/respond-on-behalf", [
+            'decision' => 'rejected',
+            'reason' => 'The offer was declined after client coordination.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.rejection_reason', 'The offer was declined after client coordination.')
+            ->assertJsonPath('data.rejected_by.id', $admin->user_id)
+            ->assertJsonPath('data.rejected_by.full_name', 'Hiring Admin')
+            ->assertJsonPath('data.rejected_at', fn ($value): bool => is_string($value) && $value !== '');
     }
 
     public function test_talent_can_sort_hiring_offers_from_oldest_or_newest(): void

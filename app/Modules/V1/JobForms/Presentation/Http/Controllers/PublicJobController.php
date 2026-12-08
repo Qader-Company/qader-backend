@@ -16,6 +16,7 @@ use App\Modules\V1\JobForms\Domain\ValueObjects\JobWorkTypeEnum;
 use App\Modules\V1\JobForms\Presentation\Http\Requests\ListPublicJobsRequest;
 use App\Modules\V1\JobForms\Presentation\Http\Requests\StorePublicJobSubmissionRequest;
 use App\Modules\V1\JobForms\Presentation\Http\Resources\JobFormResource;
+use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\Languages\Domain\Models\Language;
 use App\Modules\V1\ProfessionalFields\Domain\Models\ProfessionalField;
 use App\Modules\V1\Skills\Domain\Models\Skill;
@@ -34,7 +35,7 @@ class PublicJobController extends Controller
     public function index(ListPublicJobsRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $query = $this->active()->with(['professionalField.translations', 'professionalField.skills' => fn ($query) => $query->where('skills.is_active', true), 'jobTitle', 'versions.fields'])->when($data['search'] ?? null, fn ($q, $v) => $q->where(fn ($q) => $q->where('title', 'like', "%{$v}%")->orWhere('summary', 'like', "%{$v}%")->orWhereHas('professionalField.skills', fn ($q) => $q->where('skills.name', 'like', "%{$v}%"))))->when($data['professional_field_id'] ?? null, fn ($q, $v) => $q->where('professional_field_id', $v))->when($data['skill_id'] ?? null, fn ($q, $v) => $q->whereHas('professionalField.skills', fn ($q) => $q->where('skills.id', $v)))->when($data['work_type'] ?? null, fn ($q, $v) => $q->where('work_type', $v))->when($data['work_mode'] ?? null, fn ($q, $v) => $q->where('work_mode', $v));
+        $query = $this->active()->with(['professionalField.translations', 'professionalField.skills' => fn ($query) => $query->where('skills.is_active', true), 'jobTitle', 'versions.fields'])->when($data['search'] ?? null, fn ($q, $v) => $q->where(fn ($q) => $q->where('title', 'like', "%{$v}%")->orWhere('summary', 'like', "%{$v}%")->orWhereHas('professionalField.skills', fn ($q) => $q->where('skills.name', 'like', "%{$v}%"))))->when($data['professional_field_id'] ?? null, fn ($q, $v) => $q->where('professional_field_id', $v))->when($data['job_title_id'] ?? null, fn ($q, $v) => $q->where('job_title_id', $v))->when($data['skill_id'] ?? null, fn ($q, $v) => $q->whereHas('professionalField.skills', fn ($q) => $q->where('skills.id', $v)))->when($data['work_type'] ?? null, fn ($q, $v) => $q->where('work_type', $v))->when($data['work_mode'] ?? null, fn ($q, $v) => $q->where('work_mode', $v));
         $p = $query->latest('published_at')->paginate($data['per_page'] ?? 12);
 
         return ApiResponse::success(['jobs' => JobFormResource::collection($p->getCollection()), 'meta' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'per_page' => $p->perPage(), 'total' => $p->total()]]);
@@ -57,6 +58,16 @@ class PublicJobController extends Controller
             ])
             ->values();
 
+        $jobTitleIds = $this->active()
+            ->distinct()
+            ->pluck('job_title_id');
+
+        $jobTitles = JobTitle::query()
+            ->where('is_active', true)
+            ->whereIn('id', $jobTitleIds)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
         $skills = Skill::query()
             ->where('is_active', true)
             ->whereHas('professionalFields', fn ($query) => $query->whereIn('professional_fields.id', $professionalFieldIds))
@@ -65,10 +76,10 @@ class PublicJobController extends Controller
 
         return ApiResponse::success([
             'professional_fields' => $professionalFields,
+            'job_titles' => $jobTitles,
             'skills' => $skills,
             'work_types' => EnumOptions::make(JobWorkTypeEnum::class, 'job_work_types'),
             'work_modes' => EnumOptions::make(JobWorkModeEnum::class, 'job_work_modes'),
-            'experience_ranges' => EnumOptions::make(JobExperienceRangeEnum::class, 'job_experience_ranges'),
         ]);
     }
 

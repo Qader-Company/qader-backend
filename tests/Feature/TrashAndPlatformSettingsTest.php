@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\Clients\Domain\Models\Client;
+use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\JobForms\Domain\Models\JobFormSubmission;
 use App\Modules\V1\JobForms\Domain\Models\JobFormVersion;
 use App\Modules\V1\JobForms\Domain\Models\JobPosting;
@@ -13,10 +15,13 @@ use App\Modules\V1\ProfessionalFields\Domain\Models\ProfessionalField;
 use App\Modules\V1\Skills\Domain\Models\Skill;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\Tools\Domain\Models\Tool;
+use App\Modules\V1\Trash\Application\Services\TrashRelationshipGuard;
 use App\Modules\V1\Trash\Application\Services\TrashService;
 use App\Modules\V1\Trash\Domain\Exceptions\TrashDependenciesException;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Modules\V1\Workspaces\Domain\Models\Workspace;
+use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use App\Settings\HiringSettings;
 use App\Settings\TrashSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +32,55 @@ use Tests\TestCase;
 class TrashAndPlatformSettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_deleted_workspace_members_do_not_block_role_removal(): void
+    {
+        $user = User::query()->create([
+            'first_name' => 'Role',
+            'last_name' => 'Owner',
+            'email' => 'removed-role-member@example.test',
+            'password' => 'Password123!',
+            'type' => PortalTypeEnum::CLIENT,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create(['user_id' => $user->id]);
+        $country = Country::query()->create([
+            'code' => 'EG',
+            'is_active' => true,
+            'en' => ['name' => 'Egypt'],
+            'ar' => ['name' => 'مصر'],
+        ]);
+        $workspace = Workspace::query()->create([
+            'owner_client_id' => $client->id,
+            'name' => 'Role Cleanup Workspace',
+            'description' => 'Workspace used to verify role dependency cleanup.',
+            'is_company' => false,
+            'country_id' => $country->id,
+            'size_band' => '1-10',
+        ]);
+        $member = WorkspaceMember::query()->create([
+            'workspace_id' => $workspace->id,
+            'client_id' => $client->id,
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+        $role = WorkspaceRole::query()->create([
+            'workspace_id' => $workspace->id,
+            'key' => 'reviewer',
+            'name_en' => 'Reviewer',
+            'name_ar' => 'مراجع',
+            'is_active' => true,
+        ]);
+        $member->roles()->attach($role);
+        $member->delete();
+
+        app(TrashRelationshipGuard::class)->ensureCanRemove('workspace-roles', $role);
+        $trash = app(TrashService::class);
+        $trash->softDelete('workspace-roles', $role->id);
+
+        $this->assertSoftDeleted('workspace_members', ['id' => $member->id]);
+        $this->assertSame(0, $trash->paginate('workspace-roles')['items']->first()['data']['users_count']);
+    }
 
     public function test_linked_skills_and_tools_are_soft_deleted_without_removing_relationships(): void
     {

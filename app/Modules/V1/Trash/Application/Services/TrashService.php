@@ -176,6 +176,7 @@ class TrashService
             'workspace-roles' => ['users_count' => DB::table('workspace_member_roles')
                 ->join('workspace_members', 'workspace_members.id', '=', 'workspace_member_roles.workspace_member_id')
                 ->where('workspace_member_roles.workspace_role_id', $model->getKey())
+                ->whereNull('workspace_members.deleted_at')
                 ->whereNull('workspace_members.removed_from_trash_at')
                 ->count()],
             'team' => [

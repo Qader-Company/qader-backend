@@ -14,6 +14,7 @@ class ListPublicJobsRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:100'],
             'professional_field_id' => ['nullable', 'integer', Rule::exists('professional_fields', 'id')->where('is_active', true)],
+            'job_title_id' => ['nullable', 'integer', Rule::exists('job_titles', 'id')->where('is_active', true)],
             'skill_id' => ['nullable', 'integer', Rule::exists('skills', 'id')->where('is_active', true)],
             'work_type' => ['nullable', Rule::enum(JobWorkTypeEnum::class)],
             'work_mode' => ['nullable', Rule::enum(JobWorkModeEnum::class)],

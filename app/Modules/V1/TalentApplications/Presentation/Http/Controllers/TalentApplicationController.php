@@ -4,6 +4,7 @@ namespace App\Modules\V1\TalentApplications\Presentation\Http\Controllers;
 
 use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Modules\V1\HiringRequests\Application\Services\TalentHiringProcessSummary;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
 use App\Modules\V1\TalentApplications\Application\Services\TalentEvaluationAccessService;
@@ -36,6 +37,11 @@ class TalentApplicationController extends Controller
      * @responseField evaluation_purchase.is_purchased boolean Whether the authenticated talent has already purchased access.
      * @responseField evaluation_purchase.includes_cv_review boolean Whether the paid report includes the CV review shown in the design.
      * @responseField evaluation_purchase.skips_reapply_waiting_period boolean Whether this service is configured to bypass the reapplication waiting period.
+     * @responseField active_hiring_processes.value integer Total active hiring processes currently visible to the talent.
+     * @responseField active_hiring_processes.current_period_count integer Active hiring processes created during the current calendar month.
+     * @responseField active_hiring_processes.previous_period_count integer Active hiring processes created during the previous calendar month.
+     * @responseField active_hiring_processes.trend_percentage float|null Percentage change from the previous month; null when the previous value is zero and the current value is positive.
+     * @responseField active_hiring_processes.period string Comparison period. Example: month
      */
     public function show(
         Request $request,
@@ -45,6 +51,7 @@ class TalentApplicationController extends Controller
         InterviewStateSynchronizer $synchronizer,
         TalentEvaluationAccessService $evaluationAccess,
         PaidServicesSettings $paidServices,
+        TalentHiringProcessSummary $hiringProcesses,
     ): JsonResponse {
         $profile = $profiles->execute($request->user()->id);
         $application = $applications->execute($profile->id);
@@ -80,6 +87,7 @@ class TalentApplicationController extends Controller
         $data['faqs'] = TalentReviewFaqResource::collection(
             $faqs->activeForScreen($data['screen_state']),
         )->resolve($request);
+        $data['active_hiring_processes'] = $hiringProcesses->forUser($request->user());
 
         return ApiResponse::success($data);
     }
