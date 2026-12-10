@@ -292,13 +292,15 @@ KASHIER_MODE=test
 KASHIER_MERCHANT_ID=
 KASHIER_PAYMENT_API_KEY=
 KASHIER_SECRET_KEY=
-KASHIER_REDIRECT_URL=
+KASHIER_REDIRECT_URL="https://qader-frontend.vercel.app/ar/payments/return?reference={reference}"
 KASHIER_ALLOWED_METHODS=card,wallet
 KASHIER_SESSION_TTL_MINUTES=30
 KASHIER_MAX_FAILURE_ATTEMPTS=3
 KASHIER_CONNECT_TIMEOUT_SECONDS=5
 KASHIER_TIMEOUT_SECONDS=15
 ```
+
+يستبدل `KashierPaymentGateway` الجزء `{reference}` بقيمة `payments.reference` الخاصة بعملية الدفع قبل إرسال `merchantRedirect` إلى Kashier. بعد الرجوع يستعمل الـFrontend هذه القيمة للاستعلام عن حالة العملية من Endpoint الدفع الخاصة بالـPortal.
 
 قواعد الإعداد:
 

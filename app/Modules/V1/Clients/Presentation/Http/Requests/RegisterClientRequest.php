@@ -27,4 +27,17 @@ class RegisterClientRequest extends FormRequest
             'phone_number' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^[0-9][0-9\s()-]{5,19}$/'],
         ];
     }
+
+    public function bodyParameters(): array
+    {
+        return [
+            'first_name' => ['description' => 'Client first name.', 'example' => 'Ahmed'],
+            'last_name' => ['description' => 'Client last name.', 'example' => 'Wael'],
+            'email' => ['description' => 'Client email address.', 'example' => 'client@example.com'],
+            'password' => ['description' => 'Account password.', 'example' => 'Password123!'],
+            'password_confirmation' => ['description' => 'Password confirmation.', 'example' => 'Password123!'],
+            'phone_country_code' => ['description' => 'Optional international dialing code. Send it together with phone_number.', 'example' => '+20'],
+            'phone_number' => ['description' => 'Optional phone number without the country code. Send it together with phone_country_code.', 'example' => '1001234567'],
+        ];
+    }
 }

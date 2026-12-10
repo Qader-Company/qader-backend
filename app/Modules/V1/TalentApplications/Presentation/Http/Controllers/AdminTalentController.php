@@ -93,6 +93,9 @@ class AdminTalentController extends Controller
         );
     }
 
+    /**
+     * @response scenario="Profile disabled" {"success":true,"message":"Talent profile status updated successfully.","data":{"id":22,"application_id":30,"application_status":"accepted","effective_status":"accepted","talent":{"talent_code":"QDR-2847","full_name":"Ahmed Ali","email":"talent@example.com","is_profile_active":false},"available_actions":[]}}
+     */
     public function updateProfileStatus(
         UpdateTalentProfileStatusRequest $request,
         int $talent,

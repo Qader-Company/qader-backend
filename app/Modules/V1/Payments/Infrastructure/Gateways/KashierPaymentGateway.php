@@ -7,6 +7,7 @@ use App\Modules\V1\Payments\Application\Data\CheckoutSessionData;
 use App\Modules\V1\Payments\Application\Data\GatewayPaymentData;
 use App\Modules\V1\Payments\Application\Data\PaymentWebhookData;
 use App\Modules\V1\Payments\Application\Services\MinorAmountConverter;
+use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Payments\Domain\Models\PaymentAttempt;
 use App\Modules\V1\Payments\Domain\ValueObjects\CheckoutModeEnum;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaymentAttemptStatusEnum;
@@ -46,7 +47,7 @@ class KashierPaymentGateway implements PaymentGatewayInterface
             'amount' => $this->majorAmount($payment->amount, $payment->currency),
             'currency' => strtoupper($payment->currency),
             'order' => $attempt->gateway_request_id,
-            'merchantRedirect' => $this->requiredConfig('redirect_url'),
+            'merchantRedirect' => $this->redirectUrl($payment),
             'display' => app()->getLocale() === 'ar' ? 'ar' : 'en',
             'type' => 'one-time',
             'allowedMethods' => $this->requiredConfig('allowed_methods'),
@@ -144,6 +145,15 @@ class KashierPaymentGateway implements PaymentGatewayInterface
             ],
             gatewayRequestId: $validated['merchantOrderId'],
             providerData: $providerData,
+        );
+    }
+
+    private function redirectUrl(Payment $payment): string
+    {
+        return str_replace(
+            '{reference}',
+            rawurlencode((string) $payment->reference),
+            $this->requiredConfig('redirect_url'),
         );
     }
 

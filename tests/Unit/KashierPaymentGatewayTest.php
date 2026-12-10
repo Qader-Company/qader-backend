@@ -31,7 +31,7 @@ class KashierPaymentGatewayTest extends TestCase
                 'merchant_id' => 'MID-TEST',
                 'payment_api_key' => 'test-payment-api-key',
                 'secret_key' => 'ksk_test_secret',
-                'redirect_url' => 'https://frontend.example.test/payment/result',
+                'redirect_url' => 'https://frontend.example.test/payment/result?reference={reference}',
                 'allowed_methods' => 'card,wallet',
                 'session_ttl_minutes' => 30,
                 'max_failure_attempts' => 3,
@@ -69,6 +69,7 @@ class KashierPaymentGatewayTest extends TestCase
                 && $body['amount'] === '100.00'
                 && $body['currency'] === 'EGP'
                 && $body['merchantId'] === 'MID-TEST'
+                && $body['merchantRedirect'] === 'https://frontend.example.test/payment/result?reference='.$attempt->payment->reference
                 && $body['allowedMethods'] === 'card,wallet'
                 && $body['enable3DS'] === true
                 && ! array_key_exists('serverWebhook', $body);
