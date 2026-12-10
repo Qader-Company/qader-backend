@@ -1,0 +1,65 @@
+<?php
+
+namespace Tests\Feature;
+
+use Database\Seeders\CitySeeder;
+use Database\Seeders\CountrySeeder;
+use Database\Seeders\CurrencySeeder;
+use Database\Seeders\IndustrySeeder;
+use Database\Seeders\JobTitleSeeder;
+use Database\Seeders\LanguageSeeder;
+use Database\Seeders\ProfessionalFieldSeeder;
+use Database\Seeders\SkillSeeder;
+use Database\Seeders\ToolSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class MasterDataSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_master_data_seeders_are_complete_and_idempotent(): void
+    {
+        $seeders = [
+            CountrySeeder::class,
+            CitySeeder::class,
+            LanguageSeeder::class,
+            ProfessionalFieldSeeder::class,
+            JobTitleSeeder::class,
+            SkillSeeder::class,
+            ToolSeeder::class,
+            CurrencySeeder::class,
+            IndustrySeeder::class,
+        ];
+
+        $this->seed($seeders);
+        $counts = collect([
+            'countries', 'cities', 'languages', 'professional_fields', 'job_titles',
+            'skills', 'tools', 'currencies', 'industries',
+        ])->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->count()]);
+
+        $this->seed($seeders);
+
+        foreach ($counts as $table => $count) {
+            $this->assertSame($count, DB::table($table)->count(), "{$table} seeder is not idempotent.");
+        }
+
+        foreach (['USD', 'EGP', 'EUR', 'SAR', 'AED', 'GBP', 'QAR', 'KWD', 'BHD', 'OMR', 'JOD'] as $code) {
+            $this->assertDatabaseHas('currencies', ['code' => $code, 'is_active' => true]);
+        }
+
+        foreach (['QA', 'KW', 'BH', 'OM', 'JO'] as $code) {
+            $this->assertDatabaseHas('countries', ['code' => $code, 'is_active' => true]);
+        }
+
+        foreach (['Data & Analytics', 'Project Management', 'Administrative Support', 'Legal & Compliance'] as $name) {
+            $this->assertDatabaseHas('professional_field_translations', ['locale' => 'en', 'name' => $name]);
+        }
+
+        $this->assertDatabaseHas('job_titles', ['name' => 'Data Analyst', 'is_active' => true]);
+        $this->assertDatabaseHas('skills', ['name' => 'Data Analysis', 'is_active' => true]);
+        $this->assertDatabaseHas('tools', ['name' => 'Power BI', 'is_active' => true]);
+        $this->assertDatabaseHas('industries', ['slug' => 'telecommunications', 'is_active' => true]);
+    }
+}

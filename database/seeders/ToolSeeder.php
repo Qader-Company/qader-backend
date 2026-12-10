@@ -60,6 +60,20 @@ class ToolSeeder extends Seeder
             ['name' => 'SAP', 'professional_fields' => ['Finance & Accounting', 'Operations']],
             ['name' => 'Odoo', 'professional_fields' => ['Operations']],
             ['name' => 'Microsoft Project', 'professional_fields' => ['Operations']],
+            ['name' => 'Power BI', 'professional_fields' => ['Data & Analytics', 'Finance & Accounting']],
+            ['name' => 'Tableau', 'professional_fields' => ['Data & Analytics']],
+            ['name' => 'Google Looker Studio', 'professional_fields' => ['Data & Analytics', 'Marketing']],
+            ['name' => 'Jupyter Notebook', 'professional_fields' => ['Data & Analytics']],
+            ['name' => 'Asana', 'professional_fields' => ['Project Management', 'Operations']],
+            ['name' => 'Trello', 'professional_fields' => ['Project Management', 'Operations']],
+            ['name' => 'Monday.com', 'professional_fields' => ['Project Management', 'Operations']],
+            ['name' => 'Microsoft Office', 'professional_fields' => ['Administrative Support']],
+            ['name' => 'Google Workspace', 'professional_fields' => ['Administrative Support']],
+            ['name' => 'DocuSign', 'professional_fields' => ['Legal & Compliance', 'Administrative Support']],
+            ['name' => 'LexisNexis', 'professional_fields' => ['Legal & Compliance']],
+            ['name' => 'Visual Studio Code', 'professional_fields' => ['Software Development']],
+            ['name' => 'Docker', 'professional_fields' => ['Software Development']],
+            ['name' => 'Figma FigJam', 'professional_fields' => ['Design', 'Project Management']],
         ];
 
         $professionalFieldIds = DB::table('professional_fields')

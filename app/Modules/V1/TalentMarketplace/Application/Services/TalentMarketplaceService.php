@@ -7,6 +7,7 @@ use App\Modules\V1\AccessControl\Domain\ValueObjects\ClientPermissionEnum;
 use App\Modules\V1\Cities\Domain\Models\City;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
+use App\Modules\V1\Currencies\Application\Services\DisplayCurrencyConverter;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
@@ -61,6 +62,7 @@ class TalentMarketplaceService
     public function __construct(
         private readonly WorkspaceAccessService $access,
         private readonly TalentExpertOpinionAccessService $expertOpinionAccess,
+        private readonly DisplayCurrencyConverter $currencyConverter,
     ) {}
 
     /** @return array{paginator: LengthAwarePaginator, selected_talents_count: int} */
@@ -82,7 +84,11 @@ class TalentMarketplaceService
         $paginator = $query
             ->paginate((int) ($filters['per_page'] ?? 12))
             ->withQueryString();
-        $this->decorate($paginator->getCollection(), $canManage);
+        $this->decorate(
+            $paginator->getCollection(),
+            $canManage,
+            $filters['display_currency_id'] ?? null,
+        );
 
         return [
             'paginator' => $paginator,
@@ -90,8 +96,12 @@ class TalentMarketplaceService
         ];
     }
 
-    public function details(User $user, Workspace $workspace, Talent $talent): Talent
-    {
+    public function details(
+        User $user,
+        Workspace $workspace,
+        Talent $talent,
+        ?int $displayCurrencyId = null,
+    ): Talent {
         $member = $this->access->authorize(
             $user,
             $workspace,
@@ -104,7 +114,7 @@ class TalentMarketplaceService
         $talent = $this->availableQuery($workspace)
             ->with(self::DETAIL_RELATIONS)
             ->findOrFail($talent->getKey());
-        $this->decorate(collect([$talent]), $canManage);
+        $this->decorate(collect([$talent]), $canManage, $displayCurrencyId);
         $talent->setAttribute(
             'expert_opinion_is_available',
             $this->expertOpinionAccess->isAvailable($workspace, $talent),
@@ -113,8 +123,12 @@ class TalentMarketplaceService
         return $talent;
     }
 
-    public function suggestedReplacements(User $user, Workspace $workspace, int $itemId): Collection
-    {
+    public function suggestedReplacements(
+        User $user,
+        Workspace $workspace,
+        int $itemId,
+        ?int $displayCurrencyId = null,
+    ): Collection {
         $member = $this->access->authorize(
             $user,
             $workspace,
@@ -148,6 +162,7 @@ class TalentMarketplaceService
         $this->decorate(
             $talents,
             $this->access->allows($member, ClientPermissionEnum::TALENT_SELECTIONS_MANAGE->value),
+            $displayCurrencyId,
         );
 
         return $talents;
@@ -212,8 +227,12 @@ class TalentMarketplaceService
     }
 
     /** @return array{paginator: LengthAwarePaginator, contract_types: Collection} */
-    public function selections(User $user, Workspace $workspace, int $perPage = 12): array
-    {
+    public function selections(
+        User $user,
+        Workspace $workspace,
+        int $perPage = 12,
+        ?int $displayCurrencyId = null,
+    ): array {
         $member = $this->access->authorize(
             $user,
             $workspace,
@@ -227,7 +246,7 @@ class TalentMarketplaceService
             ->with(self::CARD_RELATIONS)
             ->latest('workspace_talent_selections.created_at')
             ->paginate($perPage);
-        $this->decorate($paginator->getCollection(), $canManage);
+        $this->decorate($paginator->getCollection(), $canManage, $displayCurrencyId);
 
         $contractTypes = ContractType::query()
             ->where('is_active', true)
@@ -430,9 +449,16 @@ class TalentMarketplaceService
         }
     }
 
-    private function decorate($talents, bool $canManage): void
+    private function decorate($talents, bool $canManage, ?int $displayCurrencyId = null): void
     {
-        $talents->each(function (Talent $talent) use ($canManage): void {
+        $displayCurrency = $displayCurrencyId === null
+            ? null
+            : Currency::query()
+                ->where('is_active', true)
+                ->with('translations')
+                ->findOrFail($displayCurrencyId);
+
+        $talents->each(function (Talent $talent) use ($canManage, $displayCurrency): void {
             $selected = (bool) ($talent->is_selected ?? false);
             $actions = ['view_profile'];
 
@@ -441,6 +467,18 @@ class TalentMarketplaceService
             }
 
             $talent->setAttribute('available_actions', $actions);
+
+            if ($displayCurrency !== null) {
+                $conversion = $this->currencyConverter->convert(
+                    $talent->expected_salary_min,
+                    $talent->expected_salary_max,
+                    $talent->expectedCurrency,
+                    $displayCurrency,
+                );
+                $talent->setAttribute('salary_conversion_requested', true);
+                $talent->setAttribute('display_salary', $conversion['display']);
+                $talent->setAttribute('salary_conversion_unavailable', $conversion['unavailable']);
+            }
         });
     }
 }

@@ -69,6 +69,34 @@ class ProfessionalFieldSeeder extends Seeder
                 'description_ar' => 'إدارة سلاسل الإمداد والخدمات اللوجستية وعمليات الأعمال.',
                 'aliases' => ['Operations'],
             ],
+            [
+                'en' => 'Data & Analytics',
+                'ar' => 'البيانات والتحليلات',
+                'description_en' => 'Data analysis, business intelligence, and data science roles.',
+                'description_ar' => 'وظائف تحليل البيانات وذكاء الأعمال وعلوم البيانات.',
+                'aliases' => ['Data & Analytics'],
+            ],
+            [
+                'en' => 'Project Management',
+                'ar' => 'إدارة المشروعات',
+                'description_en' => 'Project delivery, agile facilitation, and PMO roles.',
+                'description_ar' => 'وظائف تنفيذ المشروعات وتيسير منهجيات أجايل وإدارة مكاتب المشروعات.',
+                'aliases' => ['Project Management'],
+            ],
+            [
+                'en' => 'Administrative Support',
+                'ar' => 'الدعم الإداري',
+                'description_en' => 'Office administration, executive assistance, and data-entry roles.',
+                'description_ar' => 'وظائف إدارة المكاتب والمساعدة التنفيذية وإدخال البيانات.',
+                'aliases' => ['Administrative Support'],
+            ],
+            [
+                'en' => 'Legal & Compliance',
+                'ar' => 'الشؤون القانونية والامتثال',
+                'description_en' => 'Legal advisory, contracts, governance, and compliance roles.',
+                'description_ar' => 'وظائف الاستشارات القانونية والعقود والحوكمة والامتثال.',
+                'aliases' => ['Legal & Compliance'],
+            ],
         ];
 
         foreach ($records as $record) {

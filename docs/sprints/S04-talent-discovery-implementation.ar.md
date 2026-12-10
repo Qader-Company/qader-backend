@@ -13,6 +13,19 @@
 
 الخطة والقرارات المعتمدة موجودة في [S04 Talent Discovery Plan](S04-talent-discovery-plan.ar.md).
 
+## ملحق S04B — تحويل عملة العرض
+
+- تقبل قائمة Marketplace والتفاصيل والاختيارات `display_currency_id` اختيارية.
+- يبقى `currency_id` الحالي فلترًا للعملة الأصلية دون تغيير.
+- تظل `indicative_salary` الأصلية كما هي، ويضاف `display` فقط عند طلب عملة عرض.
+- الأسعار Snapshot يومية بقاعدة USD داخل Laravel Cache.
+- المزود الأساسي ExchangeRate-API والاحتياطي Frankfurter، ثم تستخدم آخر Snapshot ناجحة.
+- لا توجد Migration أوجدول أسعار أوتفضيل عملة محفوظ على Client؛ الـFrontend يحفظ الاختيار محليًا.
+- أمر التحديث: `php artisan currencies:sync-display-rates`، ومجدول يوميًا الساعة 04:00.
+- التحويل للعرض فقط ولا يؤثر في الفلاتر أوالترتيب أوHiring Requests أوPayments.
+
+التفاصيل موجودة في [S04B Marketplace Currency Conversion Plan](S04B-marketplace-currency-conversion-plan.ar.md).
+
 ## شروط ظهور الموهبة
 
 تظهر الموهبة فقط عند تحقق الشروط الثلاثة معًا:
@@ -95,6 +108,7 @@ years_of_experience_min
 salary_min
 salary_max
 currency_id
+display_currency_id
 skill_ids[]
 tool_ids[]
 work_types[]
@@ -112,10 +126,43 @@ page
 مثال:
 
 ```text
-GET /api/v1/client/workspaces/1/talent-marketplace?skill_ids[]=1&work_modes[]=remote&seniority_level[]=senior&sort=highest_match&page=1
+GET /api/v1/client/workspaces/1/talent-marketplace?skill_ids[]=1&work_modes[]=remote&seniority_level[]=senior&display_currency_id=2&sort=highest_match&page=1
 ```
 
-أي فلترة أوترتيب بالراتب يتطلب `currency_id`. لا يتم تحويل العملات في S04، وتتم المقارنة فقط مع المواهب التي تستخدم العملة نفسها.
+أي فلترة أوترتيب بالراتب يتطلب `currency_id` لأنه يعبّر عن عملة الراتب الأصلية التي تتم عليها المقارنة. أما `display_currency_id` فهو اختياري ومستقل، ويستخدم لعرض نسخة محولة فقط دون التأثير في الفلاتر أوالترتيب.
+
+عند إرسال `display_currency_id` يظل الراتب الأصلي كما هو وتضاف قيمة العرض:
+
+```json
+{
+  "indicative_salary": {
+    "minimum": 3000,
+    "maximum": 4500,
+    "currency": {
+      "id": 1,
+      "code": "USD",
+      "symbol": "$",
+      "name": "US Dollar"
+    },
+    "display": {
+      "minimum": 11250,
+      "maximum": 16875,
+      "currency": {
+        "id": 2,
+        "code": "SAR",
+        "symbol": "﷼",
+        "name": "Saudi Riyal"
+      },
+      "rate_effective_at": "2026-12-10T00:00:00Z"
+    },
+    "conversion_unavailable": false
+  }
+}
+```
+
+- إذا لم يرسل `display_currency_id` لا تضاف الحقول الجديدة ويحافظ الـResponse على شكله السابق.
+- إذا طلب التحويل ولم تتوفر الأسعار، تكون `display = null` و`conversion_unavailable = true` مع بقاء الراتب الأصلي.
+- مصدر قائمة العملات هو `currencies` داخل Endpoint الفلاتر نفسها.
 
 ### الفريق المحفوظ
 
@@ -134,6 +181,29 @@ Body الإضافة JSON:
 ```
 
 إضافة نفس الموهبة مرتين ترجع `422`. إزالة موهبة غير موجودة في اختيارات الـWorkspace ترجع `404`.
+
+تقبل قائمة الاختيارات أيضًا `display_currency_id` كـQuery parameter اختيارية، وتطبق نفس شكل التحويل السابق على كل بطاقة.
+
+Endpoint البدائل المقترحة التالي يقبل الباراميتر نفسه:
+
+```text
+GET /api/v1/client/workspaces/{workspace}/hiring-request-items/{item}/suggested-replacements?display_currency_id=2
+```
+
+## Master Data المحدثة
+
+تم استكمال Seeders القابلة لإعادة التشغيل دون تكرار للبيانات، وتشمل:
+
+- العملات: `USD`, `EGP`, `EUR`, `GBP`, `SAR`, `AED`, `QAR`, `KWD`, `BHD`, `OMR`, `JOD`.
+- الدول والمدن الأساسية لمصر والخليج والأردن، بالإضافة إلى الولايات المتحدة والمملكة المتحدة.
+- اللغات والمجالات والتخصصات المهنية والمسميات الوظيفية.
+- المهارات والأدوات المرتبطة بالتخصصات الجديدة.
+
+يمكن تحديثها على أي بيئة باستخدام:
+
+```bash
+php artisan db:seed
+```
 
 ## حماية هوية الموهبة
 

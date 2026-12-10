@@ -5,6 +5,7 @@ namespace App\Modules\V1\TalentMarketplace\Presentation\Http\Controllers;
 use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Modules\V1\TalentMarketplace\Application\Services\TalentMarketplaceService;
+use App\Modules\V1\TalentMarketplace\Presentation\Http\Requests\DisplayMarketplaceCurrencyRequest;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Requests\ListTalentMarketplaceRequest;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentExpertOpinionResource;
 use App\Modules\V1\TalentMarketplace\Presentation\Http\Resources\TalentMarketplaceCardResource;
@@ -16,6 +17,35 @@ use Illuminate\Http\Request;
 
 class TalentMarketplaceController extends Controller
 {
+    /**
+     * List Talent Marketplace
+     *
+     * Lists eligible talents. Send `display_currency_id` to add a converted display salary without changing the original salary.
+     *
+     * @response scenario="Display currency requested" {
+     *   "success": true,
+     *   "data": {
+     *     "data": [{
+     *       "id": 15,
+     *       "talent_code": "QDR-AB12CD34",
+     *       "indicative_salary": {
+     *         "minimum": 3000,
+     *         "maximum": 4500,
+     *         "currency": {"id": 1, "code": "USD", "symbol": "$", "name": "US Dollar"},
+     *         "display": {
+     *           "minimum": 11250,
+     *           "maximum": 16875,
+     *           "currency": {"id": 2, "code": "SAR", "symbol": "﷼", "name": "Saudi Riyal"},
+     *           "rate_effective_at": "2026-12-10T00:00:00Z"
+     *         },
+     *         "conversion_unavailable": false
+     *       }
+     *     }],
+     *     "links": {},
+     *     "meta": {"selected_talents_count": 1}
+     *   }
+     * }
+     */
     public function index(
         ListTalentMarketplaceRequest $request,
         Workspace $workspace,
@@ -35,26 +65,51 @@ class TalentMarketplaceController extends Controller
         return ApiResponse::success($service->filters($request->user(), $workspace));
     }
 
+    /**
+     * Get Talent Marketplace Profile
+     *
+     * `display_currency_id` is presentation-only. The original indicative salary is never replaced.
+     * When rates are unavailable, `display` is null and `conversion_unavailable` is true.
+     */
     public function show(
-        Request $request,
+        DisplayMarketplaceCurrencyRequest $request,
         Workspace $workspace,
         Talent $talent,
         TalentMarketplaceService $service,
     ) {
         return ApiResponse::success(new TalentMarketplaceDetailsResource(
-            $service->details($request->user(), $workspace, $talent),
+            $service->details(
+                $request->user(),
+                $workspace,
+                $talent,
+                $request->filled('display_currency_id')
+                    ? $request->integer('display_currency_id')
+                    : null,
+            ),
         ));
     }
 
+    /**
+     * List Suggested Talent Replacements
+     *
+     * Accepts the optional `display_currency_id` query parameter and applies it to every suggested talent card.
+     */
     public function suggestedReplacements(
-        Request $request,
+        DisplayMarketplaceCurrencyRequest $request,
         Workspace $workspace,
         int $item,
         TalentMarketplaceService $service,
     ): JsonResponse {
         return ApiResponse::success([
             'suggested_replacements' => TalentMarketplaceCardResource::collection(
-                $service->suggestedReplacements($request->user(), $workspace, $item),
+                $service->suggestedReplacements(
+                    $request->user(),
+                    $workspace,
+                    $item,
+                    $request->filled('display_currency_id')
+                        ? $request->integer('display_currency_id')
+                        : null,
+                ),
             ),
         ]);
     }

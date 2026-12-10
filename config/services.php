@@ -55,4 +55,21 @@ return [
         ],
     ],
 
+    'exchange_rates' => [
+        'provider' => env('EXCHANGE_RATE_PROVIDER', 'exchange_rate_api'),
+        'fallback_provider' => env('EXCHANGE_RATE_FALLBACK_PROVIDER', 'frankfurter'),
+        'base_currency' => env('EXCHANGE_RATE_BASE_CURRENCY', 'USD'),
+        'connect_timeout_seconds' => (int) env('EXCHANGE_RATE_CONNECT_TIMEOUT_SECONDS', 5),
+        'timeout_seconds' => (int) env('EXCHANGE_RATE_TIMEOUT_SECONDS', 10),
+        'retry_attempts' => (int) env('EXCHANGE_RATE_RETRY_ATTEMPTS', 2),
+        'retry_delay_ms' => (int) env('EXCHANGE_RATE_RETRY_DELAY_MS', 250),
+        'exchange_rate_api' => [
+            'api_key' => env('EXCHANGE_RATE_API_KEY'),
+            'base_url' => env('EXCHANGE_RATE_API_BASE_URL', 'https://v6.exchangerate-api.com/v6'),
+        ],
+        'frankfurter' => [
+            'base_url' => env('FRANKFURTER_BASE_URL', 'https://api.frankfurter.dev/v2'),
+        ],
+    ],
+
 ];

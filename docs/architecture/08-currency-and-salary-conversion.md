@@ -45,28 +45,25 @@ Rules:
 
 ## Exchange-Rate Model
 
-When salary conversion becomes part of Stage 4, add a focused `currency_exchange_rates` table.
+Marketplace conversion is presentation-only. It stores one latest snapshot in Laravel Cache and does not add exchange-rate orquote tables.
 
-| Field | Meaning |
-| --- | --- |
-| `base_currency_id` | The platform base currency. Initial recommendation: `EGP`. |
-| `currency_id` | The currency being measured against the base currency. |
-| `rate_to_base` | How many base-currency units equal one unit of `currency_id`. |
-| `source` | Where the rate came from: `manual` initially, provider name later. |
-| `effective_at` | When the rate became valid. |
-| `fetched_at` | When Qader stored the rate. |
-
-There is one active/latest rate per supported currency. The base currency has a rate of `1.00000000`.
+- Base currency: `USD`.
+- Primary provider: ExchangeRate-API.
+- Fallback provider: Frankfurter.
+- Cache key: `marketplace_exchange_rates:USD`.
+- The snapshot is kept without automatic expiry and refreshed daily, so the last successful rates remain available during provider outages.
+- Each stored rate means how many currency units equal one USD; USD is always `1`.
 
 ## Conversion Formula
 
-With EGP as the initial base currency:
+With USD as the base currency:
 
 ```text
-amount_in_target = amount_in_source × source.rate_to_base ÷ target.rate_to_base
+amount_in_usd = amount_in_source ÷ source.units_per_usd
+amount_in_target = amount_in_usd × target.units_per_usd
 ```
 
-Example: conversion from USD to EUR uses the latest USD-to-EGP rate and EUR-to-EGP rate. This avoids storing every possible currency pair.
+The calculation affects the returned display value only and never changes stored Talent orHiring data.
 
 ## API Behavior
 
@@ -105,8 +102,6 @@ Converted values are display values only. They are calculated at response time f
 ## Delivery Plan
 
 1. Stage 1–3: keep salary and currency out of scope.
-2. Stage 4: activate salary fields, seed supported currencies, and add exchange-rate storage.
-3. Stage 4: provide salary conversion in Talent and admin responses.
-4. Later: integrate an exchange-rate provider behind an Infrastructure service; manual rates remain a safe fallback.
-
-Do not add an external exchange-rate provider or a background job until Stage 4 starts and the update frequency is agreed.
+2. Stage 4: activate salary fields and seed supported currencies.
+3. S04B: cache a daily USD-based snapshot and add optional Marketplace display conversion through `display_currency_id`.
+4. Financial conversion remains outside this feature and must not reuse these indicative display rates as a settlement quote.

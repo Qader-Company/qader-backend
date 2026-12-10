@@ -78,7 +78,7 @@
 15. `Availability` مستقلة عن `notice_period_days`: تحفظ في `talents.is_marketplace_available` وتتحكم فقط في ظهور الموهبة وإمكانية اختيارها من Marketplace، بينما Notice Period توضح مدة بدء العمل.
 16. `Industry Experience` حقل Multi-select تختار قيمه الموهبة من Master Data `industries`، وتحفظ الاختيارات في pivot بسيطة مرتبطة بالموهبة.
 17. `Highest Match` ترتيب بسيط يعتمد أولًا على تقاطع Professional Fields وIndustries المفضلة للـWorkspace، ثم تطابق الفلاتر النشطة مثل Job Title وSeniority/Years، ثم حداثة القبول، دون Match Score مخزن أوRecommendation Engine.
-18. تحفظ قيمة الراتب وعملته الأصلية. تحويل العرض لعملة يختارها العميل سيتم لاحقًا من خلال Exchange Rate API بعد اختيار المزود، دون تخزين أسعار تحويل داخل Talent.
+18. تحفظ قيمة الراتب وعملته الأصلية. ينفذ ملحق S04B تحويلًا اختياريًا للعرض فقط بقاعدة USD، باستخدام ExchangeRate-API وFrankfurter كاحتياطي، دون تخزين أسعار تحويل داخل Talent.
 19. `Qader Expert Opinion` يرجع ككائن كامل فقط إذا كان للـWorkspace إثبات دفع/صلاحية وصول؛ وإلا تكون قيمته `null`. حتى تنفيذ الدفع ستعود `null`.
 20. الموهبة تختار `industry_ids[]` كـMulti-select داخل خطوة `skills-and-experiences` نفسها، بنفس أسلوب اختيار `skill_ids[]`.
 21. الـWorkspace تختار `industry_ids[]` و`professional_field_ids[]` كـMulti-select عند الإنشاء والتعديل؛ لا نخزن القيم في JSON ولا ننشئ Master Data جديدة.
@@ -111,7 +111,7 @@
 
 لا توجد قرارات Business مفتوحة تمنع تنفيذ S04. التكاملات الخارجية المؤجلة هي:
 
-1. اختيار Exchange Rate API وبيانات اعتماده وسياسة Cache؛ إلى أن يتم اختياره تعرض القيم بالعملة الأصلية.
+1. تم حسم تحويل العرض في S04B؛ يحتاج التشغيل فقط إلى مفتاح ExchangeRate-API، ويعمل Frankfurter كمزود احتياطي دون مفتاح.
 2. تنفيذ الدفع وإثبات الوصول إلى Qader Expert Opinion؛ إلى أن يتم ذلك تكون `expert_opinion = null` لكل العملاء.
 
 ### فروق مقصودة عن Figma بسبب القرارات وحدود السبرنت
@@ -120,7 +120,7 @@
 - الصورة/Avatar الظاهرة على بطاقة الموهبة Placeholder افتراضية من الـFrontend؛ لا ترجع Marketplace APIs صورة الموهبة أوأي بديل مشتق من هويتها.
 - زر `New Hiring Request` الظاهر في Empty State، وتأكيد Build Your Team، وإنشاء الطلب ليست ضمن S04؛ تبدأ في S05.
 - إعداد المقابلة والعرض والتفاوض الظاهر بعد اختيار الفريق ضمن S06.
-- Currency selector يمكن عرضه في الواجهة، لكن التحويل الفعلي مؤجل؛ الـAPI تعرض الراتب بعملته الأصلية حاليًا.
+- Currency selector يرسل `display_currency_id` الاختيارية؛ يظل الراتب الأصلي موجودًا وتضاف قيمة العرض المحولة عند توفر Snapshot أسعار صالحة.
 - شاشة Qader Expert Opinion موجودة في التصميم، لكن التقرير يظل `null` حتى تنفيذ إثبات الدفع/الوصول.
 
 ## 5. حدود السبرنت

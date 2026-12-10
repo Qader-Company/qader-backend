@@ -32,6 +32,7 @@ class ListTalentMarketplaceRequest extends FormRequest
             'salary_min' => ['nullable', 'numeric', 'min:0'],
             'salary_max' => ['nullable', 'numeric', 'min:0', 'gte:salary_min'],
             'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')->where('is_active', true)],
+            'display_currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')->where('is_active', true)],
             'skill_ids' => ['nullable', 'array'],
             'skill_ids.*' => ['integer', 'distinct', Rule::exists('skills', 'id')->where('is_active', true)],
             'tool_ids' => ['nullable', 'array'],
@@ -48,6 +49,16 @@ class ListTalentMarketplaceRequest extends FormRequest
             'sort' => ['nullable', Rule::in(self::SORTS)],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['nullable', 'integer', 'min:1'],
+        ];
+    }
+
+    public function queryParameters(): array
+    {
+        return [
+            'display_currency_id' => [
+                'description' => 'Optional active currency ID used only to display a converted indicative salary. Filtering and sorting continue to use currency_id.',
+                'example' => 2,
+            ],
         ];
     }
 

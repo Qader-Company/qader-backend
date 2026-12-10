@@ -15,6 +15,11 @@ class CountrySeeder extends Seeder
             ['code' => 'AE', 'en' => 'United Arab Emirates', 'ar' => 'الإمارات العربية المتحدة'],
             ['code' => 'US', 'en' => 'United States', 'ar' => 'الولايات المتحدة'],
             ['code' => 'GB', 'en' => 'United Kingdom', 'ar' => 'المملكة المتحدة'],
+            ['code' => 'QA', 'en' => 'Qatar', 'ar' => 'قطر'],
+            ['code' => 'KW', 'en' => 'Kuwait', 'ar' => 'الكويت'],
+            ['code' => 'BH', 'en' => 'Bahrain', 'ar' => 'البحرين'],
+            ['code' => 'OM', 'en' => 'Oman', 'ar' => 'عُمان'],
+            ['code' => 'JO', 'en' => 'Jordan', 'ar' => 'الأردن'],
         ];
 
         foreach ($countries as $data) {

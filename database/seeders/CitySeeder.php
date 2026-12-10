@@ -11,7 +11,7 @@ class CitySeeder extends Seeder
     public function run(): void
     {
         $countriesByCode = Country::query()
-            ->whereIn('code', ['EG', 'SA', 'AE', 'US', 'GB'])
+            ->whereIn('code', ['EG', 'SA', 'AE', 'US', 'GB', 'QA', 'KW', 'BH', 'OM', 'JO'])
             ->pluck('id', 'code');
         $citiesByCountry = [
             'EG' => [
@@ -38,6 +38,31 @@ class CitySeeder extends Seeder
                 ['en' => 'London', 'ar' => 'لندن'],
                 ['en' => 'Manchester', 'ar' => 'مانشستر'],
                 ['en' => 'Birmingham', 'ar' => 'برمنغهام'],
+            ],
+            'QA' => [
+                ['en' => 'Doha', 'ar' => 'الدوحة'],
+                ['en' => 'Al Rayyan', 'ar' => 'الريان'],
+                ['en' => 'Al Wakrah', 'ar' => 'الوكرة'],
+            ],
+            'KW' => [
+                ['en' => 'Kuwait City', 'ar' => 'مدينة الكويت'],
+                ['en' => 'Hawalli', 'ar' => 'حولي'],
+                ['en' => 'Al Ahmadi', 'ar' => 'الأحمدي'],
+            ],
+            'BH' => [
+                ['en' => 'Manama', 'ar' => 'المنامة'],
+                ['en' => 'Riffa', 'ar' => 'الرفاع'],
+                ['en' => 'Muharraq', 'ar' => 'المحرق'],
+            ],
+            'OM' => [
+                ['en' => 'Muscat', 'ar' => 'مسقط'],
+                ['en' => 'Salalah', 'ar' => 'صلالة'],
+                ['en' => 'Sohar', 'ar' => 'صحار'],
+            ],
+            'JO' => [
+                ['en' => 'Amman', 'ar' => 'عمّان'],
+                ['en' => 'Irbid', 'ar' => 'إربد'],
+                ['en' => 'Zarqa', 'ar' => 'الزرقاء'],
             ],
         ];
 

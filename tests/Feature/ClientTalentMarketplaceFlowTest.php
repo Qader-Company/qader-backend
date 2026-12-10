@@ -8,6 +8,8 @@ use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
+use App\Modules\V1\Currencies\Application\Services\DisplayExchangeRateSyncService;
+use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
@@ -25,6 +27,7 @@ use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -292,6 +295,86 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('currency_id')
             ->assertJsonMissingValidationErrors(['salary_min', 'salary_max']);
+    }
+
+    public function test_marketplace_can_add_a_cached_display_currency_without_changing_original_salary(): void
+    {
+        $usd = Currency::query()->create([
+            'code' => 'USD',
+            'symbol' => '$',
+            'is_active' => true,
+            'en' => ['name' => 'US Dollar'],
+            'ar' => ['name' => 'الدولار الأمريكي'],
+        ]);
+        $sar = Currency::query()->create([
+            'code' => 'SAR',
+            'symbol' => 'ر.س',
+            'is_active' => true,
+            'en' => ['name' => 'Saudi Riyal'],
+            'ar' => ['name' => 'الريال السعودي'],
+        ]);
+        $talent = $this->talent('converted-salary@example.test', true, true);
+        $talent->update([
+            'expected_salary_min' => 3000,
+            'expected_salary_max' => 4500,
+            'expected_currency_id' => $usd->id,
+        ]);
+        Cache::forever(DisplayExchangeRateSyncService::CACHE_KEY_PREFIX.'USD', [
+            'base' => 'USD',
+            'provider' => 'exchange_rate_api',
+            'effective_at' => '2026-12-10T00:00:00Z',
+            'fetched_at' => '2026-12-10T01:00:00Z',
+            'rates' => ['USD' => 1, 'SAR' => 3.75],
+        ]);
+
+        $this->getJson($this->marketplaceUrl())
+            ->assertOk()
+            ->assertJsonPath('data.data.0.indicative_salary.minimum', 3000)
+            ->assertJsonPath('data.data.0.indicative_salary.currency.code', 'USD')
+            ->assertJsonMissingPath('data.data.0.indicative_salary.display');
+
+        $this->getJson($this->marketplaceUrl().'?display_currency_id='.$sar->id)
+            ->assertOk()
+            ->assertJsonPath('data.data.0.indicative_salary.minimum', 3000)
+            ->assertJsonPath('data.data.0.indicative_salary.currency.code', 'USD')
+            ->assertJsonPath('data.data.0.indicative_salary.display.minimum', 11250)
+            ->assertJsonPath('data.data.0.indicative_salary.display.maximum', 16875)
+            ->assertJsonPath('data.data.0.indicative_salary.display.currency.code', 'SAR')
+            ->assertJsonPath('data.data.0.indicative_salary.conversion_unavailable', false);
+
+        $this->getJson($this->marketplaceUrl().'?display_currency_id=999999')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('display_currency_id');
+    }
+
+    public function test_requested_display_conversion_falls_back_to_original_salary_when_rates_are_unavailable(): void
+    {
+        $usd = Currency::query()->create([
+            'code' => 'USD',
+            'symbol' => '$',
+            'is_active' => true,
+            'en' => ['name' => 'US Dollar'],
+            'ar' => ['name' => 'الدولار الأمريكي'],
+        ]);
+        $sar = Currency::query()->create([
+            'code' => 'SAR',
+            'symbol' => 'ر.س',
+            'is_active' => true,
+            'en' => ['name' => 'Saudi Riyal'],
+            'ar' => ['name' => 'الريال السعودي'],
+        ]);
+        $talent = $this->talent('unconverted-salary@example.test', true, true);
+        $talent->update([
+            'expected_salary_min' => 3000,
+            'expected_salary_max' => 4500,
+            'expected_currency_id' => $usd->id,
+        ]);
+
+        $this->getJson($this->marketplaceUrl().'?display_currency_id='.$sar->id)
+            ->assertOk()
+            ->assertJsonPath('data.data.0.indicative_salary.minimum', 3000)
+            ->assertJsonPath('data.data.0.indicative_salary.display', null)
+            ->assertJsonPath('data.data.0.indicative_salary.conversion_unavailable', true);
     }
 
     public function test_workspace_membership_is_not_leaked_to_outsiders(): void

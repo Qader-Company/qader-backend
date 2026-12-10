@@ -11,6 +11,32 @@ class TalentMarketplaceCardResource extends JsonResource
     public function toArray(Request $request): array
     {
         $seniority = $this->enumValue($this->seniority_level);
+        $indicativeSalary = [
+            'minimum' => $this->expected_salary_min === null ? null : (float) $this->expected_salary_min,
+            'maximum' => $this->expected_salary_max === null ? null : (float) $this->expected_salary_max,
+            'currency' => $this->whenLoaded('expectedCurrency', fn () => $this->expectedCurrency ? [
+                'id' => $this->expectedCurrency->id,
+                'code' => $this->expectedCurrency->code,
+                'symbol' => $this->expectedCurrency->symbol,
+                'name' => $this->expectedCurrency->name,
+            ] : null),
+        ];
+
+        if ((bool) ($this->salary_conversion_requested ?? false)) {
+            $display = $this->display_salary;
+            $indicativeSalary['display'] = $display === null ? null : [
+                'minimum' => $display['minimum'],
+                'maximum' => $display['maximum'],
+                'currency' => [
+                    'id' => $display['currency']->id,
+                    'code' => $display['currency']->code,
+                    'symbol' => $display['currency']->symbol,
+                    'name' => $display['currency']->name,
+                ],
+                'rate_effective_at' => $display['rate_effective_at'],
+            ];
+            $indicativeSalary['conversion_unavailable'] = (bool) ($this->salary_conversion_unavailable ?? false);
+        }
 
         return [
             'id' => $this->id,
@@ -47,16 +73,7 @@ class TalentMarketplaceCardResource extends JsonResource
             'work_modes' => $this->whenLoaded('workModes', fn () => $this->workModes
                 ->map(fn ($item): array => $this->enumOption('work_modes', $item->work_mode))
                 ->values()),
-            'indicative_salary' => [
-                'minimum' => $this->expected_salary_min === null ? null : (float) $this->expected_salary_min,
-                'maximum' => $this->expected_salary_max === null ? null : (float) $this->expected_salary_max,
-                'currency' => $this->whenLoaded('expectedCurrency', fn () => $this->expectedCurrency ? [
-                    'id' => $this->expectedCurrency->id,
-                    'code' => $this->expectedCurrency->code,
-                    'symbol' => $this->expectedCurrency->symbol,
-                    'name' => $this->expectedCurrency->name,
-                ] : null),
-            ],
+            'indicative_salary' => $indicativeSalary,
             'top_skills' => $this->whenLoaded('skills', fn () => $this->skills
                 ->take(5)
                 ->map(fn ($skill): array => ['id' => $skill->id, 'name' => $skill->name])

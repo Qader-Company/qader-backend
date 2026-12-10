@@ -15,6 +15,12 @@ use Illuminate\Http\Request;
 
 class WorkspaceTalentSelectionController extends Controller
 {
+    /**
+     * List Selected Talents
+     *
+     * Accepts the optional `display_currency_id` query parameter. Converted values are added under
+     * `selections[].indicative_salary.display` without replacing the original salary.
+     */
     public function index(
         ListWorkspaceTalentSelectionsRequest $request,
         Workspace $workspace,
@@ -24,6 +30,9 @@ class WorkspaceTalentSelectionController extends Controller
             $request->user(),
             $workspace,
             $request->integer('per_page', 12),
+            $request->filled('display_currency_id')
+                ? $request->integer('display_currency_id')
+                : null,
         );
 
         $data = TalentMarketplaceCardResource::collection($result['paginator'])

@@ -15,6 +15,11 @@ class LanguageSeeder extends Seeder
             ['code' => 'fr', 'en' => 'French', 'ar' => 'الفرنسية'],
             ['code' => 'de', 'en' => 'German', 'ar' => 'الألمانية'],
             ['code' => 'es', 'en' => 'Spanish', 'ar' => 'الإسبانية'],
+            ['code' => 'it', 'en' => 'Italian', 'ar' => 'الإيطالية'],
+            ['code' => 'pt', 'en' => 'Portuguese', 'ar' => 'البرتغالية'],
+            ['code' => 'tr', 'en' => 'Turkish', 'ar' => 'التركية'],
+            ['code' => 'hi', 'en' => 'Hindi', 'ar' => 'الهندية'],
+            ['code' => 'ur', 'en' => 'Urdu', 'ar' => 'الأردية'],
         ];
 
         foreach ($languages as $data) {

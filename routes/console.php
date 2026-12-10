@@ -49,3 +49,7 @@ Schedule::call(fn () => app(ApiKeyAccessEventPruner::class)->prune())
     ->name('api-key-access-events:prune')
     ->dailyAt('03:00')
     ->withoutOverlapping();
+
+Schedule::command('currencies:sync-display-rates')
+    ->dailyAt('04:00')
+    ->withoutOverlapping();
