@@ -30,14 +30,14 @@ class AccountLifecycleService
         private readonly OtpService $otp,
     ) {}
 
-    /** @return array{can_delete: bool, retention_days: int, blockers: array<int, string>} */
+    /** @return array{can_delete: bool, retention_days: int, blockers: ?string} */
     public function eligibility(User $user): array
     {
         $profile = $this->activeProfile($user);
         $blockers = $this->blockers($user->type, $profile);
 
         return [
-            'can_delete' => $blockers === [],
+            'can_delete' => $blockers === null,
             'retention_days' => $this->retentionDays(),
             'blockers' => $blockers,
         ];
@@ -51,8 +51,8 @@ class AccountLifecycleService
             $profile = $this->activeProfile($lockedUser, true);
             $blockers = $this->blockers($lockedUser->type, $profile);
 
-            if ($blockers !== []) {
-                throw new ConflictHttpException($blockers[0]);
+            if ($blockers !== null) {
+                throw new ConflictHttpException($blockers);
             }
 
             $profile->delete();
@@ -135,8 +135,7 @@ class AccountLifecycleService
         );
     }
 
-    /** @return array<int, string> */
-    private function blockers(PortalTypeEnum $portal, Model $profile): array
+    private function blockers(PortalTypeEnum $portal, Model $profile): ?string
     {
         if ($portal === PortalTypeEnum::TALENT) {
             $count = HiringOffer::query()
@@ -148,8 +147,8 @@ class AccountLifecycleService
                 ->count();
 
             return $count > 0
-                ? [__('auth.account_deletion_blocked_by_completed_hiring')]
-                : [];
+                ? __('auth.account_deletion_blocked_by_completed_hiring')
+                : null;
         }
 
         $ownedCount = Workspace::withTrashed()
@@ -166,15 +165,9 @@ class AccountLifecycleService
                 ->whereNull('workspaces.removed_from_trash_at'))
             ->count();
 
-        $blockers = [];
-        if ($ownedCount > 0) {
-            $blockers[] = __('auth.account_deletion_blocked_by_owned_workspaces');
-        }
-        if ($membershipCount > 0) {
-            $blockers[] = __('auth.account_deletion_blocked_by_memberships');
-        }
-
-        return $blockers;
+        return $ownedCount > 0 || $membershipCount > 0
+            ? __('auth.account_deletion_blocked_by_workspaces')
+            : null;
     }
 
     private function activeProfile(User $user, bool $lock = false): Model

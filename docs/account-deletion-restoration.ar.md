@@ -35,7 +35,7 @@ Body الحذف:
 }
 ```
 
-ينبغي أن يستخدم Frontend نتيجة `deletion-eligibility` لعرض سبب المنع قبل محاولة الحذف. حقل `blockers` عبارة عن مصفوفة رسائل مترجمة حسب `Accept-Language` ولا يحتوي على أكواد أوعدادات.
+ينبغي أن يستخدم Frontend نتيجة `deletion-eligibility` لعرض سبب المنع قبل محاولة الحذف. حقل `blockers` يحتوي على رسالة مترجمة واحدة حسب `Accept-Language`، ويكون `null` عندما يكون الحذف متاحًا.
 
 ## Endpoints الاسترجاع العامة
 

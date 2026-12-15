@@ -15,9 +15,9 @@ use Illuminate\Http\Request;
 class AccountLifecycleController extends Controller
 {
     /**
-     * @response scenario="Eligible account" {"success":true,"data":{"can_delete":true,"retention_days":30,"blockers":[]}}
-     * @response scenario="Talent blocked by completed hiring" {"success":true,"data":{"can_delete":false,"retention_days":30,"blockers":["Your account cannot be deleted because it is linked to a completed hiring request with an accepted offer."]}}
-     * @response scenario="Client blocked by workspaces" {"success":true,"data":{"can_delete":false,"retention_days":30,"blockers":["Delete or permanently remove your workspaces before deleting your account.","Leave all workspaces before deleting your account."]}}
+     * @response scenario="Eligible account" {"success":true,"data":{"can_delete":true,"retention_days":30,"blockers":null}}
+     * @response scenario="Talent blocked by completed hiring" {"success":true,"data":{"can_delete":false,"retention_days":30,"blockers":"Your account cannot be deleted because it is linked to a completed hiring request with an accepted offer."}}
+     * @response scenario="Client blocked by workspaces" {"success":true,"data":{"can_delete":false,"retention_days":30,"blockers":"Delete or leave all workspaces before deleting your account."}}
      */
     public function eligibility(Request $request, AccountLifecycleService $service): JsonResponse
     {

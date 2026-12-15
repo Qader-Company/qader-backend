@@ -43,7 +43,7 @@ class AccountLifecycleTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.can_delete', true)
             ->assertJsonPath('data.retention_days', 30)
-            ->assertJsonCount(0, 'data.blockers');
+            ->assertJsonPath('data.blockers', null);
 
         $this->deleteJson('/api/v1/talent/account', ['confirmation' => true])
             ->assertOk()
@@ -114,7 +114,7 @@ class AccountLifecycleTest extends TestCase
         $this->getJson('/api/v1/talent/account/deletion-eligibility')
             ->assertOk()
             ->assertJsonPath('data.can_delete', false)
-            ->assertJsonPath('data.blockers.0', __('auth.account_deletion_blocked_by_completed_hiring'));
+            ->assertJsonPath('data.blockers', __('auth.account_deletion_blocked_by_completed_hiring'));
 
         $this->deleteJson('/api/v1/talent/account', ['confirmation' => true])
             ->assertConflict();
@@ -187,7 +187,7 @@ class AccountLifecycleTest extends TestCase
         $this->getJson('/api/v1/client/account/deletion-eligibility')
             ->assertOk()
             ->assertJsonPath('data.can_delete', false)
-            ->assertJsonPath('data.blockers.0', __('auth.account_deletion_blocked_by_owned_workspaces'));
+            ->assertJsonPath('data.blockers', __('auth.account_deletion_blocked_by_workspaces'));
 
         $this->deleteJson('/api/v1/client/account', ['confirmation' => true])
             ->assertConflict();
