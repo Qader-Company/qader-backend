@@ -134,8 +134,8 @@ class TalentApplicationQueryService
         if ($profileIsActive && $status->isInterviewStage() && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
             $interview = $application->loadMissing('interview.slots')->interview;
 
-            // No slot was selected (or all offered slots passed): replace slots on the same round.
-            if ($interview?->needsReplacementSlots()) {
+            // The responsible reviewer may replace unconfirmed or confirmed times on the same round.
+            if ($interview?->canBeRescheduled()) {
                 $actions[] = 'offer_new_slots';
             }
 

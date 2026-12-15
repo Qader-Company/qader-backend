@@ -68,6 +68,7 @@ return [
         'evaluation_not_editable' => 'The evaluation can no longer be changed.',
         'invalid_interviewers' => 'Every interviewer must be an active admin.',
         'duplicate_slots' => 'Interview slots must have different start times.',
+        'previously_offered_slots' => 'Replacement interview times must be new and must not reuse previously offered times.',
         'interviewer_time_conflict' => 'One or more interviewers are unavailable during the selected time.',
         'invalid_reviewer' => 'The selected reviewer must be active and have the review permission.',
         'application_closed' => 'This application can no longer be reviewed or reassigned.',

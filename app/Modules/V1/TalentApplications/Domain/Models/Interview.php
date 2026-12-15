@@ -85,4 +85,14 @@ class Interview extends Model
     {
         return $this->status === InterviewStatusEnum::AWAITING_NEW_SLOTS || $this->hasOnlyExpiredSlots();
     }
+
+    /** The responsible reviewer may replace the schedule before the interview starts. */
+    public function canBeRescheduled(): bool
+    {
+        return in_array($this->status, [
+            InterviewStatusEnum::AWAITING_SLOT_SELECTION,
+            InterviewStatusEnum::AWAITING_NEW_SLOTS,
+            InterviewStatusEnum::CONFIRMED,
+        ], true);
+    }
 }

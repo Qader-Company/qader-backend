@@ -4,6 +4,7 @@ namespace App\Modules\V1\TalentApplications\Application\Services;
 
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminPermissionEnum;
 use App\Modules\V1\Admins\Domain\Models\Admin;
+use App\Modules\V1\TalentApplications\Application\Contracts\InterviewCalendarGatewayInterface;
 use App\Modules\V1\TalentApplications\Domain\Exceptions\InterviewScheduleConflictException;
 use App\Modules\V1\TalentApplications\Domain\Models\Interview;
 use App\Modules\V1\TalentApplications\Domain\Models\InterviewSlot;
@@ -41,6 +42,7 @@ class TalentApplicationReviewWorkflow
 
     public function __construct(
         private readonly InterviewStateSynchronizer $interviewSynchronizer,
+        private readonly InterviewCalendarGatewayInterface $calendar,
     ) {}
 
     /** @param array<int, int> $applicationIds */
@@ -219,6 +221,10 @@ class TalentApplicationReviewWorkflow
             foreach ($slots as $slot) {
                 $matches = InterviewSlot::query()
                     ->whereIn('status', InterviewSlotStatusEnum::blockingValues())
+                    ->whereHas('interview', fn ($query) => $query->whereNotIn('status', [
+                        InterviewStatusEnum::COMPLETED->value,
+                        InterviewStatusEnum::CANCELLED->value,
+                    ]))
                     ->where('starts_at', '<', $slot['ends_at'])
                     ->where('ends_at', '>', $slot['starts_at'])
                     ->whereHas('interview.admins', fn ($query) => $query->whereIn('admins.id', $interviewerIds))
@@ -281,7 +287,7 @@ class TalentApplicationReviewWorkflow
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
             $this->ensureCurrentReviewer($application, $actor);
 
-            if ($this->status($application) !== TalentApplicationStatusEnum::INTERVIEW_REQUIRED) {
+            if (! $this->status($application)->isInterviewStage()) {
                 throw new ConflictHttpException(__('talents.review.replacement_slots_not_allowed'));
             }
 
@@ -291,17 +297,37 @@ class TalentApplicationReviewWorkflow
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if (! $interview->needsReplacementSlots()) {
+            if (! $interview->canBeRescheduled()) {
                 throw new ConflictHttpException(__('talents.review.replacement_slots_not_allowed'));
             }
 
-            // Slots that passed without being chosen are closed before the new ones are offered.
-            $interview->slots()
-                ->where('status', InterviewSlotStatusEnum::AVAILABLE->value)
-                ->update(['status' => InterviewSlotStatusEnum::EXPIRED->value]);
+            $previousInterviewerIds = $interview->admins()->pluck('admins.id')->sort()->values();
+            $interviewerIds = collect($data['interviewer_admin_ids'] ?? $previousInterviewerIds->all())
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->sort()
+                ->values();
 
-            $interviewerIds = $interview->admins()->pluck('admins.id')->sort()->values();
-            Admin::query()->whereIn('id', $interviewerIds)->orderBy('id')->lockForUpdate()->get();
+            if ($interviewerIds->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'interviewer_admin_ids' => [__('talents.review.invalid_interviewers')],
+                ]);
+            }
+
+            $interviewers = Admin::query()
+                ->with('user')
+                ->whereIn('id', $interviewerIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            if (
+                $interviewers->count() !== $interviewerIds->count()
+                || $interviewers->contains(fn (Admin $admin): bool => ! (bool) $admin->user?->is_active)
+            ) {
+                throw ValidationException::withMessages([
+                    'interviewer_admin_ids' => [__('talents.review.invalid_interviewers')],
+                ]);
+            }
 
             $slots = collect($data['slots'])->map(function (array $slot): array {
                 $start = CarbonImmutable::parse($slot['start'])->utc();
@@ -323,10 +349,25 @@ class TalentApplicationReviewWorkflow
                 ]);
             }
 
+            $previouslyOfferedStarts = $interview->slots()
+                ->whereIn('starts_at', $slots->pluck('starts_at')->all())
+                ->pluck('starts_at');
+
+            if ($previouslyOfferedStarts->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'slots' => [__('talents.review.previously_offered_slots')],
+                ]);
+            }
+
             $conflicts = collect();
             foreach ($slots as $slot) {
                 $matches = InterviewSlot::query()
                     ->whereIn('status', InterviewSlotStatusEnum::blockingValues())
+                    ->where('interview_id', '!=', $interview->id)
+                    ->whereHas('interview', fn ($query) => $query->whereNotIn('status', [
+                        InterviewStatusEnum::COMPLETED->value,
+                        InterviewStatusEnum::CANCELLED->value,
+                    ]))
                     ->where('starts_at', '<', $slot['ends_at'])
                     ->where('ends_at', '>', $slot['starts_at'])
                     ->whereHas('interview.admins', fn ($query) => $query->whereIn('admins.id', $interviewerIds))
@@ -354,20 +395,33 @@ class TalentApplicationReviewWorkflow
                 );
             }
 
+            if ($interview->google_calendar_event_id) {
+                $this->calendar->deleteEvent($interview->google_calendar_event_id);
+            }
+
+            $interview->slots()
+                ->whereIn('status', InterviewSlotStatusEnum::blockingValues())
+                ->update(['status' => InterviewSlotStatusEnum::CANCELLED->value]);
+
             $interview->slots()->createMany($slots->all());
+            $interview->admins()->sync($interviewerIds);
             $hasOnlineSlot = $slots->contains(
                 fn (array $slot): bool => $slot['mode'] === InterviewModeEnum::ONLINE->value
             );
             $interview->update([
                 'status' => InterviewStatusEnum::AWAITING_SLOT_SELECTION,
                 'rejected_slots_reason' => null,
+                'google_calendar_event_id' => null,
                 'meeting_url' => $hasOnlineSlot
-                    ? (array_key_exists('meeting_url', $data) ? $data['meeting_url'] : $interview->meeting_url)
+                    ? ($data['meeting_url'] ?? null)
                     : null,
             ]);
+            $application->update(['status' => TalentApplicationStatusEnum::INTERVIEW_REQUIRED]);
             $this->recordEvent($application, $actor, 'replacement_interview_slots_offered', [
                 'interview_id' => $interview->id,
                 'slots_count' => $slots->count(),
+                'previous_interviewer_admin_ids' => $previousInterviewerIds->all(),
+                'interviewer_admin_ids' => $interviewerIds->all(),
             ]);
 
             return $interview->refresh()->load(['admins.user', 'slots']);

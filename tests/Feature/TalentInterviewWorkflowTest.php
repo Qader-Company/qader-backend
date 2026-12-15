@@ -15,6 +15,7 @@ use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewSlotStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
+use App\Modules\V1\TalentApplications\Presentation\Http\Resources\TalentInterviewResource;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
@@ -143,7 +144,7 @@ class TalentInterviewWorkflowTest extends TestCase
 
         $this->assertSame(InterviewStatusEnum::AWAITING_SLOT_SELECTION, $replacement->status);
         $this->assertSame(2, $replacement->slots()
-            ->where('status', InterviewSlotStatusEnum::EXPIRED->value)
+            ->where('status', InterviewSlotStatusEnum::CANCELLED->value)
             ->count());
         $this->assertSame(2, $replacement->slots()
             ->where('status', InterviewSlotStatusEnum::AVAILABLE->value)
@@ -166,6 +167,84 @@ class TalentInterviewWorkflowTest extends TestCase
             ->where('interview_id', $interview->id)
             ->where('status', InterviewSlotStatusEnum::REJECTED_BY_TALENT->value)
             ->count());
+
+        $payload = json_decode(
+            json_encode((new TalentInterviewResource($result))->resolve(), JSON_THROW_ON_ERROR),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+
+        $this->assertCount(2, $payload['slot_history']);
+        $this->assertSame(
+            [
+                InterviewSlotStatusEnum::REJECTED_BY_TALENT->value,
+                InterviewSlotStatusEnum::REJECTED_BY_TALENT->value,
+            ],
+            collect($payload['slot_history'])->pluck('status')->all(),
+        );
+    }
+
+    public function test_reviewer_cannot_offer_a_previously_rejected_slot_again(): void
+    {
+        [$talent, $interview] = $this->createScheduledInterview();
+        $rejectedStart = $interview->slots->firstOrFail()->starts_at->toISOString();
+        $this->talentWorkflow->rejectAllSlots($talent, 'These times do not work for me.');
+
+        try {
+            $this->adminWorkflow->replaceInterviewSlots($interview->application_id, [
+                'slots' => [
+                    ['mode' => 'online', 'start' => $rejectedStart],
+                    ['mode' => 'online', 'start' => now()->addDays(7)->startOfHour()->toISOString()],
+                ],
+            ], $this->reviewer);
+            $this->fail('A previously rejected interview time was offered again.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(
+                [__('talents.review.previously_offered_slots')],
+                $exception->errors()['slots'],
+            );
+        }
+
+        $this->assertSame(2, $interview->slots()
+            ->where('status', InterviewSlotStatusEnum::REJECTED_BY_TALENT->value)
+            ->count());
+        $this->assertSame(0, $interview->slots()
+            ->where('status', InterviewSlotStatusEnum::AVAILABLE->value)
+            ->count());
+    }
+
+    public function test_reviewer_can_reschedule_a_confirmed_interview_and_replace_interviewers(): void
+    {
+        [$talent, $interview] = $this->createScheduledInterview();
+        $selected = $interview->slots->firstOrFail();
+        $this->talentWorkflow->selectSlot($talent, $selected->id);
+        $replacementReviewer = $this->createReviewer('replacement-reviewer@example.test');
+        $replacementStart = now()->addDays(5)->startOfHour();
+
+        $rescheduled = $this->adminWorkflow->replaceInterviewSlots($interview->application_id, [
+            'interviewer_admin_ids' => [$replacementReviewer->id],
+            'slots' => [
+                ['mode' => 'online', 'start' => $replacementStart->toISOString()],
+                ['mode' => 'online', 'start' => $replacementStart->copy()->addHours(2)->toISOString()],
+            ],
+        ], $this->reviewer);
+
+        $this->assertSame(InterviewStatusEnum::AWAITING_SLOT_SELECTION, $rescheduled->status);
+        $this->assertNull($rescheduled->google_calendar_event_id);
+        $this->assertNull($rescheduled->meeting_url);
+        $this->assertSame([$replacementReviewer->id], $rescheduled->admins->pluck('id')->all());
+        $this->assertSame(['calendar-event-1'], $this->calendar->deletedEventIds);
+        $this->assertDatabaseHas('interview_slots', [
+            'id' => $selected->id,
+            'status' => InterviewSlotStatusEnum::CANCELLED->value,
+        ]);
+        $this->assertSame(2, $rescheduled->slots()
+            ->where('status', InterviewSlotStatusEnum::AVAILABLE->value)
+            ->count());
+        $this->assertDatabaseHas('talent_applications', [
+            'id' => $interview->application_id,
+            'status' => TalentApplicationStatusEnum::INTERVIEW_REQUIRED->value,
+        ]);
     }
 
     public function test_talent_cannot_reject_offered_slots_more_than_twice(): void
@@ -297,12 +376,12 @@ class TalentInterviewWorkflowTest extends TestCase
         return [$talent->load('user'), $interview];
     }
 
-    private function createReviewer(): Admin
+    private function createReviewer(string $email = 'reviewer@example.test'): Admin
     {
         $user = User::query()->create([
             'first_name' => 'Review',
             'last_name' => 'Admin',
-            'email' => 'reviewer@example.test',
+            'email' => $email,
             'password' => 'Password123!',
             'type' => PortalTypeEnum::ADMIN,
             'is_active' => true,

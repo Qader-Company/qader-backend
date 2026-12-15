@@ -95,7 +95,7 @@ class TalentApplicationController extends Controller
     /**
      * @urlParam slot integer required The available interview slot ID. Example: 1
      *
-     * @response {"success":true,"message":"Your interview time has been confirmed successfully.","data":{"id":1,"type":"technical","status":"confirmed","available_slots":[],"selected_slot":{"id":1,"mode":"online","start":"2026-11-01T10:00:00.000000Z","end":"2026-11-01T11:00:00.000000Z","duration_minutes":60,"location":null,"latitude":null,"longitude":null,"status":"selected","is_selectable":false},"meeting_url":"https://meet.google.com/abc-defg-hij","slot_rejections":{"used":0,"maximum":2,"remaining":2},"talent_reschedule_used_at":null,"actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":true,"can_join":true},"created_at":"2026-10-21T09:00:00.000000Z"}}
+     * @response {"success":true,"message":"Your interview time has been confirmed successfully.","data":{"id":1,"type":"technical","status":"confirmed","available_slots":[],"selected_slot":{"id":1,"mode":"online","start":"2026-11-01T10:00:00.000000Z","end":"2026-11-01T11:00:00.000000Z","duration_minutes":60,"location":null,"latitude":null,"longitude":null,"status":"selected","is_selectable":false},"slot_history":[{"id":2,"mode":"online","start":"2026-11-02T10:00:00.000000Z","end":"2026-11-02T11:00:00.000000Z","duration_minutes":60,"location":null,"latitude":null,"longitude":null,"status":"expired","status_label":"Expired","is_selectable":false}],"meeting_url":"https://meet.google.com/abc-defg-hij","slot_rejections":{"used":0,"maximum":2,"remaining":2},"talent_reschedule_used_at":null,"actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":true,"can_join":true},"created_at":"2026-10-21T09:00:00.000000Z"}}
      * @response 409 scenario="Slot unavailable" {"success":false,"message":"This interview time is no longer available for selection."}
      */
     public function selectInterviewSlot(
@@ -114,7 +114,7 @@ class TalentApplicationController extends Controller
     }
 
     /**
-     * @response {"success":true,"message":"The available interview times were rejected. The Qader team will provide new times.","data":{"id":1,"type":"technical","status":"awaiting_new_slots","available_slots":[],"selected_slot":null,"meeting_url":null,"slot_rejections":{"used":1,"maximum":2,"remaining":1},"talent_reschedule_used_at":null,"actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":false,"can_join":false},"created_at":"2026-10-21T09:00:00.000000Z"}}
+     * @response {"success":true,"message":"The available interview times were rejected. The Qader team will provide new times.","data":{"id":1,"type":"technical","status":"awaiting_new_slots","available_slots":[],"selected_slot":null,"slot_history":[{"id":1,"mode":"online","start":"2026-11-01T10:00:00.000000Z","end":"2026-11-01T11:00:00.000000Z","duration_minutes":60,"location":null,"latitude":null,"longitude":null,"status":"rejected_by_talent","status_label":"Rejected by talent","is_selectable":false}],"meeting_url":null,"slot_rejections":{"used":1,"maximum":2,"remaining":1},"talent_reschedule_used_at":null,"actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":false,"can_join":false},"created_at":"2026-10-21T09:00:00.000000Z"}}
      * @response 409 scenario="Slots cannot be rejected" {"success":false,"message":"The available interview times can no longer be rejected."}
      */
     public function rejectInterviewSlots(
@@ -132,7 +132,7 @@ class TalentApplicationController extends Controller
     }
 
     /**
-     * @response {"success":true,"message":"Your interview was cancelled. The Qader team will provide new times.","data":{"id":1,"type":"technical","status":"awaiting_new_slots","available_slots":[],"selected_slot":null,"meeting_url":null,"slot_rejections":{"used":0,"maximum":2,"remaining":2},"talent_reschedule_used_at":"2026-10-21T10:00:00.000000Z","actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":false,"can_join":false},"created_at":"2026-10-21T09:00:00.000000Z"}}
+     * @response {"success":true,"message":"Your interview was cancelled. The Qader team will provide new times.","data":{"id":1,"type":"technical","status":"awaiting_new_slots","available_slots":[],"selected_slot":null,"slot_history":[{"id":1,"mode":"online","start":"2026-11-01T10:00:00.000000Z","end":"2026-11-01T11:00:00.000000Z","duration_minutes":60,"location":null,"latitude":null,"longitude":null,"status":"cancelled","status_label":"Cancelled","is_selectable":false}],"meeting_url":null,"slot_rejections":{"used":0,"maximum":2,"remaining":2},"talent_reschedule_used_at":"2026-10-21T10:00:00.000000Z","actions":{"can_select_slot":false,"can_reject_all_slots":false,"can_cancel_and_reschedule":false,"can_join":false},"created_at":"2026-10-21T09:00:00.000000Z"}}
      * @response 409 scenario="Cancellation unavailable" {"success":false,"message":"This interview cannot be cancelled or the one reschedule chance has already been used."}
      */
     public function cancelInterview(

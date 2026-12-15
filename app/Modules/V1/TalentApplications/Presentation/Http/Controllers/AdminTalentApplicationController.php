@@ -191,7 +191,7 @@ class AdminTalentApplicationController extends Controller
     }
 
     /**
-     * @response {"success":true,"message":"Replacement interview times saved successfully.","data":{"id":1,"type":"technical","status":"awaiting_slot_selection","interviewers":[],"slots":[{"id":4,"mode":"online","start":"2026-11-05T10:00:00.000000Z","end":"2026-11-05T11:00:00.000000Z","location":null,"latitude":null,"longitude":null,"status":"available"}],"google_calendar_event_id":null,"meeting_url":null,"created_at":"2026-10-21T09:00:00.000000Z"}}
+     * @response {"success":true,"message":"Replacement interview times saved successfully.","data":{"id":1,"type":"technical","status":"awaiting_slot_selection","interviewers":[{"id":2,"name":"Reviewer Name","email":"reviewer@qader.test"}],"slots":[{"id":4,"mode":"online","start":"2026-11-05T10:00:00.000000Z","end":"2026-11-05T11:00:00.000000Z","location":null,"latitude":null,"longitude":null,"status":"available"},{"id":5,"mode":"online","start":"2026-11-05T12:00:00.000000Z","end":"2026-11-05T13:00:00.000000Z","location":null,"latitude":null,"longitude":null,"status":"available"}],"google_calendar_event_id":null,"meeting_url":null,"created_at":"2026-10-21T09:00:00.000000Z"}}
      */
     public function replaceInterviewSlots(
         ReplaceTalentInterviewSlotsRequest $request,

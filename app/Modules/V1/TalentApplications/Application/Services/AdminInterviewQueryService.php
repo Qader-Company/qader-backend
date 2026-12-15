@@ -104,7 +104,7 @@ class AdminInterviewQueryService
         ) {
             $actions[] = 'start';
         }
-        if ($interview->needsReplacementSlots() && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
+        if ($interview->canBeRescheduled() && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
             $actions[] = 'offer_new_slots';
         }
         if ($interview->status === InterviewStatusEnum::IN_PROGRESS && $has(AdminPermissionEnum::INTERVIEWS_MANAGE)) {

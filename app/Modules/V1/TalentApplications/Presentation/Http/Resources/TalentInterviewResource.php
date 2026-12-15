@@ -5,8 +5,8 @@ namespace App\Modules\V1\TalentApplications\Presentation\Http\Resources;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewModeEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewSlotStatusEnum;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\InterviewStatusEnum;
-use App\Support\ApiMetadata\EnumLabel;
 use App\Settings\TalentEvaluationSettings;
+use App\Support\ApiMetadata\EnumLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +25,13 @@ class TalentInterviewResource extends JsonResource
             fn ($slot) => $slot->status === InterviewSlotStatusEnum::AVAILABLE
                 && $slot->starts_at->isFuture(),
         )->values();
+        $slotHistory = $slots->filter(
+            fn ($slot) => in_array($slot->status, [
+                InterviewSlotStatusEnum::CANCELLED,
+                InterviewSlotStatusEnum::EXPIRED,
+                InterviewSlotStatusEnum::REJECTED_BY_TALENT,
+            ], true),
+        )->sortByDesc('starts_at')->values();
         $joinWindowStartsAt = $selectedSlot?->starts_at?->copy()->subMinutes(15);
         $joinWindowEndsAt = $selectedSlot?->ends_at;
         $canJoin = $selectedSlot !== null
@@ -42,6 +49,7 @@ class TalentInterviewResource extends JsonResource
             'status_label' => EnumLabel::for($this->status, 'interview_statuses'),
             'available_slots' => TalentInterviewSlotResource::collection($availableSlots),
             'selected_slot' => $selectedSlot ? new TalentInterviewSlotResource($selectedSlot) : null,
+            'slot_history' => TalentInterviewSlotResource::collection($slotHistory),
             'meeting_url' => in_array($this->status, [
                 InterviewStatusEnum::CONFIRMED,
                 InterviewStatusEnum::IN_PROGRESS,
