@@ -11,6 +11,7 @@ use App\Http\Middleware\RememberUserLocale;
 use App\Http\Middleware\SetLocale;
 use App\Modules\V1\TalentApplications\Domain\Exceptions\InterviewScheduleConflictException;
 use App\Modules\V1\Trash\Domain\Exceptions\TrashDependenciesException;
+use App\Modules\V1\Users\Domain\Exceptions\AccountPendingDeletionException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -78,6 +79,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 $e->getMessage(),
                 $e->getStatusCode(),
             );
+        });
+
+        $exceptions->render(function (AccountPendingDeletionException $e, $request) {
+            return ApiResponse::apiFormat([
+                'data' => [
+                    'code' => 'account_pending_deletion',
+                    'restore_until' => $e->restoreUntil,
+                ],
+            ], $e->getMessage(), 423);
         });
 
         $exceptions->render(function (UnauthorizedException $e, $request) {

@@ -26,6 +26,8 @@ class EndpointNames
                 'verifyPasswordReset' => 'Verify Password Reset OTP',
                 'resetPassword' => 'Reset Password',
                 'update' => 'Update Device Token',
+                'sendRestorationOtp' => 'Send Account Restoration OTP',
+                'restore' => 'Restore Account',
                 default => Str::headline($route->getActionMethod()),
             };
         }
@@ -53,6 +55,14 @@ class EndpointNames
                 'types' => 'List Notification Types',
                 'markAsRead' => 'Mark Notification as Read',
                 'markAllAsRead' => 'Mark All Notifications as Read',
+                default => Str::headline($route->getActionMethod()),
+            };
+        }
+
+        if ($module === 'account') {
+            return match ($route->getActionMethod()) {
+                'eligibility' => 'Check Account Deletion Eligibility',
+                'destroy' => 'Delete Account',
                 default => Str::headline($route->getActionMethod()),
             };
         }

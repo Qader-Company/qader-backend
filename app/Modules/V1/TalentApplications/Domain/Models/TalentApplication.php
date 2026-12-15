@@ -61,7 +61,7 @@ class TalentApplication extends Model implements HasMedia
 
     public function talent(): BelongsTo
     {
-        return $this->belongsTo(Talent::class);
+        return $this->belongsTo(Talent::class)->withTrashed();
     }
 
     public function assignedAdmin(): BelongsTo

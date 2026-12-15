@@ -6,6 +6,7 @@ use App\Modules\V1\Authentication\Domain\Contracts\SocialAccountRepositoryInterf
 use App\Modules\V1\Authentication\Domain\ValueObjects\SocialProviderEnum;
 use App\Modules\V1\Authentication\Infrastructure\Social\SocialPortalRegistrarManager;
 use App\Modules\V1\Authentication\Infrastructure\Social\SocialProviderManager;
+use App\Modules\V1\Users\Application\Services\AccountLifecycleService;
 use App\Modules\V1\Users\Application\Services\UserActivationChecker;
 use App\Modules\V1\Users\Domain\Repositories\UserRepositoryInterface;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
@@ -19,6 +20,7 @@ class SocialLoginUseCase
         private SocialPortalRegistrarManager $registrars,
         private SocialAccountRepositoryInterface $socialAccounts,
         private UserRepositoryInterface $users,
+        private AccountLifecycleService $accounts,
     ) {}
 
     public function execute(
@@ -50,6 +52,12 @@ class SocialLoginUseCase
             }
 
             if ($user->type !== $portal) {
+                throw new UnauthorizedHttpException('', __('auth.credentials_mismatch'));
+            }
+
+            if (! UserActivationChecker::isActive($user)) {
+                $this->accounts->assertNotPendingDeletion($user);
+
                 throw new UnauthorizedHttpException('', __('auth.credentials_mismatch'));
             }
 

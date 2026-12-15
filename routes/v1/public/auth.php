@@ -6,6 +6,7 @@ use App\Modules\V1\Authentication\Domain\ValueObjects\TokenTypeEnum;
 use App\Modules\V1\Authentication\Presentation\Http\Controllers\DeviceTokenController;
 use App\Modules\V1\Authentication\Presentation\Http\Controllers\TokenAuthController;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Modules\V1\Users\Presentation\Http\Controllers\AccountLifecycleController;
 use Illuminate\Support\Facades\Route;
 
 $publicPortals = implode('|', [
@@ -30,6 +31,14 @@ Route::post('{type}/social/{provider}/login', [TokenAuthController::class, 'soci
     ->where('type', $publicPortals)
     ->where('provider', implode('|', SocialProviderEnum::values()))
     ->middleware('throttle:auth-login');
+
+Route::post('{type}/account-restoration/send-otp', [AccountLifecycleController::class, 'sendRestorationOtp'])
+    ->where('type', $publicPortals)
+    ->middleware('throttle:auth-otp-send');
+
+Route::post('{type}/account-restoration', [AccountLifecycleController::class, 'restore'])
+    ->where('type', $publicPortals)
+    ->middleware('throttle:auth-otp-verify');
 
 Route::delete('logout', [TokenAuthController::class, 'logout'])
     ->middleware(['auth:sanctum', 'throttle:auth-logout']);

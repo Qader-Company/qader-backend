@@ -4,6 +4,7 @@ namespace App\Modules\V1\Authentication\Application\UseCases;
 
 use App\Modules\V1\Authentication\Domain\Services\OtpService;
 use App\Modules\V1\Authentication\Domain\ValueObjects\OtpPurposeEnum;
+use App\Modules\V1\Users\Application\Services\AccountLifecycleService;
 use App\Modules\V1\Users\Application\Services\UserActivationChecker;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\Repositories\UserRepositoryInterface;
@@ -15,7 +16,8 @@ class LogInUseCase
 {
     public function __construct(
         private readonly OtpService $otpService,
-        private readonly UserRepositoryInterface $userRepository
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly AccountLifecycleService $accounts,
     ) {}
 
     /** @return array{user: User, requires_email_verification: bool, requires_password_change: bool} */
@@ -28,9 +30,15 @@ class LogInUseCase
             'type' => $portal,
         ]);
 
+        $passwordIsValid = $user && Hash::check($credentials['password'], $user->password);
+
+        if ($user && $passwordIsValid && ! UserActivationChecker::isActive($user)) {
+            $this->accounts->assertNotPendingDeletion($user);
+        }
+
         $isValidCredentials = $user
             && UserActivationChecker::isActive($user)
-            && Hash::check($credentials['password'], $user->password);
+            && $passwordIsValid;
 
         if (! $isValidCredentials) {
             throw new UnauthorizedHttpException(

@@ -6,6 +6,7 @@ enum OtpPurposeEnum: string
 {
     case EMAIL_VERIFICATION = 'email-verification';
     case PASSWORD_RESET = 'password-reset';
+    case ACCOUNT_RESTORATION = 'account-restoration';
 
     public static function getTypes(): array
     {
@@ -21,6 +22,7 @@ enum OtpPurposeEnum: string
         return match ($this) {
             self::EMAIL_VERIFICATION => 'otp.subject_verification',
             self::PASSWORD_RESET => 'otp.subject_password_reset',
+            self::ACCOUNT_RESTORATION => 'otp.subject_account_restoration',
         };
     }
 
@@ -29,6 +31,7 @@ enum OtpPurposeEnum: string
         return match ($this) {
             self::EMAIL_VERIFICATION => 'otp.greeting_verification',
             self::PASSWORD_RESET => 'otp.greeting_password_reset',
+            self::ACCOUNT_RESTORATION => 'otp.greeting_account_restoration',
         };
     }
 

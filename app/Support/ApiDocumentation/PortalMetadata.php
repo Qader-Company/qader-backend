@@ -51,6 +51,18 @@ class PortalMetadata extends Strategy
             $metadata['description'] = 'Shared authentication endpoint for talent, client, and admin. Use the token for the relevant portal.';
         }
 
+        if ($module === 'account') {
+            $metadata['description'] = $endpointData->route->getActionMethod() === 'eligibility'
+                ? 'Checks the authenticated account against the portal deletion rules before showing or submitting the delete action.'
+                : 'Soft-deletes the authenticated account, revokes all tokens and devices, and keeps it restorable during the configured Trash retention period.';
+        }
+
+        if ($isAuth && in_array($endpointData->route->getActionMethod(), ['sendRestorationOtp', 'restore'], true)) {
+            $metadata['description'] = $endpointData->route->getActionMethod() === 'sendRestorationOtp'
+                ? 'Sends an OTP only when the matching talent or client account is currently deleted and remains inside its restoration period. The response does not reveal whether an account exists.'
+                : 'Restores a deleted talent or client account after validating its one-time code. The user signs in normally after restoration.';
+        }
+
         if ($portal === 'talent' && in_array($module, ['profile', 'onboarding'], true)
             && in_array($endpointData->httpMethods[0], ['POST', 'PATCH'], true)) {
             $metadata['description'] = match (true) {

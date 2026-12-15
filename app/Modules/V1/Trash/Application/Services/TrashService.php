@@ -72,7 +72,9 @@ class TrashService
             $query = $this->registry->query($key);
             $scope?->__invoke($query);
             $model = $query->lockForUpdate()->findOrFail($id);
-            $this->guard->ensureCanRemove($key, $model);
+            if (! $this->isSelfDeletedAccount($key, $model)) {
+                $this->guard->ensureCanRemove($key, $model);
+            }
             $model->forceFill(['removed_from_trash_at' => now()])->saveQuietly();
             $this->recordRemoval($model, $actor);
             $this->disableAccount($key, $model);
@@ -219,6 +221,22 @@ class TrashService
             'metadata' => $accountUser ? ['released_email' => $accountUser->email] : null,
             'created_at' => now(),
         ]);
+    }
+
+    private function isSelfDeletedAccount(string $key, Model $model): bool
+    {
+        if (! in_array($key, ['clients', 'talents'], true)) {
+            return false;
+        }
+
+        $event = TrashEvent::query()
+            ->where('resource_type', $model->trashResourceType())
+            ->where('resource_id', $model->getKey())
+            ->where('action', 'deleted')
+            ->latest('id')
+            ->first();
+
+        return (bool) data_get($event?->metadata, 'self_deleted', false);
     }
 
     private function ensureAccountCanBeDeleted(string $key, Model $model, ?User $actor): void

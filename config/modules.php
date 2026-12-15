@@ -57,6 +57,7 @@ return [
         ],
 
         'client' => [
+            ['prefix' => 'client/account', 'file' => 'account.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/master-data', 'file' => 'master-data.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/workspaces', 'file' => 'search.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
             ['prefix' => 'client/access-control', 'file' => 'access-control.php', 'api_key' => true, 'middlewares' => ['auth:sanctum', 'abilities:access,client']],
@@ -71,6 +72,12 @@ return [
         ],
 
         'talent' => [
+            [
+                'prefix' => 'talent/account',
+                'file' => 'account.php',
+                'api_key' => true,
+                'middlewares' => ['auth:sanctum', 'abilities:access,talent'],
+            ],
             [
                 'prefix' => 'talent/search',
                 'file' => 'search.php',

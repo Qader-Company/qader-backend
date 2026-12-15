@@ -57,7 +57,7 @@ class HiringRequestItem extends Model
 
     public function talent(): BelongsTo
     {
-        return $this->belongsTo(Talent::class);
+        return $this->belongsTo(Talent::class)->withTrashed();
     }
 
     public function contractType(): BelongsTo
