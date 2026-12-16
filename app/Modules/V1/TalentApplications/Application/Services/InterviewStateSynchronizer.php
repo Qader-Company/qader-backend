@@ -15,6 +15,7 @@ class InterviewStateSynchronizer
     {
         return DB::transaction(function () use ($interview): Interview {
             $locked = Interview::query()
+                ->whereHas('application')
                 ->with(['application', 'selectedSlot'])
                 ->lockForUpdate()
                 ->findOrFail($interview->id);
@@ -28,6 +29,7 @@ class InterviewStateSynchronizer
         $count = 0;
 
         Interview::query()
+            ->whereHas('application')
             ->whereIn('status', [
                 InterviewStatusEnum::CONFIRMED->value,
                 InterviewStatusEnum::IN_PROGRESS->value,

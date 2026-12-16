@@ -6,6 +6,7 @@ use App\Modules\V1\AccessControl\Domain\Models\Role;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Application\Contracts\InterviewCalendarGatewayInterface;
 use App\Modules\V1\TalentApplications\Application\Data\CalendarMeetingData;
+use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewQueryService;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationReviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\TalentInterviewWorkflow;
@@ -74,6 +75,20 @@ class TalentInterviewWorkflowTest extends TestCase
             'id' => $interview->application_id,
             'status' => TalentApplicationStatusEnum::SCHEDULED->value,
         ]);
+    }
+
+    public function test_admin_interview_actions_are_empty_when_application_is_missing(): void
+    {
+        $interview = new Interview;
+        $interview->setRelation('application', null);
+
+        $actions = app(AdminInterviewQueryService::class)->availableActions(
+            $interview,
+            $this->reviewer->user()->firstOrFail(),
+            $this->reviewer,
+        );
+
+        $this->assertSame([], $actions);
     }
 
     public function test_talent_selects_an_online_slot_using_manual_meeting_url_without_google_calendar(): void

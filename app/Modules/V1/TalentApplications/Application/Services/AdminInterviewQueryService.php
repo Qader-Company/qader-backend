@@ -17,9 +17,11 @@ class AdminInterviewQueryService
 
     public function paginate(array $filters, Admin $actor, User $user): LengthAwarePaginator
     {
-        $query = Interview::query()->with([
-            'application.talent.user', 'application.talent.jobTitle', 'admins.user', 'slots', 'evaluation.evaluator.user',
-        ]);
+        $query = Interview::query()
+            ->whereHas('application.talent')
+            ->with([
+                'application.talent.user', 'application.talent.jobTitle', 'admins.user', 'slots', 'evaluation.evaluator.user',
+            ]);
 
         if (($filters['scope'] ?? 'all') === 'my') {
             $query->whereHas('application', fn (Builder $query) => $query->where('assigned_admin_id', $actor->id));
@@ -65,11 +67,13 @@ class AdminInterviewQueryService
 
     public function findForDetails(int $interviewId, User $user, Admin $actor): Interview
     {
-        $interview = Interview::query()->with([
-            'application.talent.user', 'application.talent.jobTitle', 'admins.user', 'slots', 'evaluation.evaluator.user',
-            'application.interviews.admins.user', 'application.interviews.slots',
-            'application.interviews.evaluation.evaluator.user',
-        ])->findOrFail($interviewId);
+        $interview = Interview::query()
+            ->whereHas('application.talent')
+            ->with([
+                'application.talent.user', 'application.talent.jobTitle', 'admins.user', 'slots', 'evaluation.evaluator.user',
+                'application.interviews.admins.user', 'application.interviews.slots',
+                'application.interviews.evaluation.evaluator.user',
+            ])->findOrFail($interviewId);
         $interview = $this->synchronizer->synchronize($interview);
         $interview->load([
             'application.talent.user',
@@ -86,7 +90,8 @@ class AdminInterviewQueryService
     /** @return array<int, string> */
     public function availableActions(Interview $interview, User $user, Admin $actor): array
     {
-        if ((string) $interview->application->assigned_admin_id !== (string) $actor->getKey()) {
+        $application = $interview->application;
+        if ($application === null || (string) $application->assigned_admin_id !== (string) $actor->getKey()) {
             return [];
         }
 
@@ -111,7 +116,7 @@ class AdminInterviewQueryService
             $actions[] = 'complete';
         }
         if (
-            (bool) $interview->application->talent->is_profile_active
+            (bool) $application->talent?->is_profile_active
             && $interview->status === InterviewStatusEnum::COMPLETED
             && $has(AdminPermissionEnum::INTERVIEWS_EVALUATE)
         ) {
@@ -125,7 +130,7 @@ class AdminInterviewQueryService
             array_push($actions, 'accept', 'reject', 'schedule_another_interview');
         }
         if (
-            (bool) $interview->application->talent->is_profile_active
+            (bool) $application->talent?->is_profile_active
             && $interview->status === InterviewStatusEnum::CANCELLED
             && $has(AdminPermissionEnum::INTERVIEWS_DECIDE)
         ) {
