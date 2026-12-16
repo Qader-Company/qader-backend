@@ -65,7 +65,7 @@ class AccountLifecycleTest extends TestCase
 
         $this->postJson('/api/v1/auth/talent/account-restoration', [
             'email' => $user->email,
-            'otp' => '123456',
+            'otp' => 123456,
         ])->assertOk()
             ->assertJsonPath('data.restored', true);
 

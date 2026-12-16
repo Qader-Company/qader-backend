@@ -6,6 +6,16 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class RestoreAccountRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'email' => strtolower(trim((string) $this->input('email'))),
+            'otp' => is_scalar($this->input('otp'))
+                ? (string) $this->input('otp')
+                : $this->input('otp'),
+        ]);
+    }
+
     public function rules(): array
     {
         return [
