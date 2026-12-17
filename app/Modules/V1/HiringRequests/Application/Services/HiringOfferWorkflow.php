@@ -80,9 +80,9 @@ class HiringOfferWorkflow
         return $this->talentDecision($user, $itemId, HiringOfferStatusEnum::ACCEPTED);
     }
 
-    public function talentReject(User $user, int $itemId): HiringRequestItem
+    public function talentReject(User $user, int $itemId, ?string $reason = null): HiringRequestItem
     {
-        return $this->talentDecision($user, $itemId, HiringOfferStatusEnum::REJECTED);
+        return $this->talentDecision($user, $itemId, HiringOfferStatusEnum::REJECTED, $reason);
     }
 
     public function talentCounter(User $user, int $itemId, array $terms): HiringRequestItem
@@ -239,11 +239,15 @@ class HiringOfferWorkflow
         });
     }
 
-    private function talentDecision(User $user, int $itemId, HiringOfferStatusEnum $decision): HiringRequestItem
-    {
+    private function talentDecision(
+        User $user,
+        int $itemId,
+        HiringOfferStatusEnum $decision,
+        ?string $reason = null,
+    ): HiringRequestItem {
         $talent = $this->talent($user);
 
-        return DB::transaction(function () use ($user, $talent, $itemId, $decision): HiringRequestItem {
+        return DB::transaction(function () use ($user, $talent, $itemId, $decision, $reason): HiringRequestItem {
             $item = $this->lockTalentItem($talent, $itemId);
             $offer = $this->lockLatestOffer($item);
             $this->ensureTalentCanRespond($item, $offer);
@@ -251,9 +255,10 @@ class HiringOfferWorkflow
                 'status' => $decision,
                 'responded_at' => now(),
             ]);
-            $this->applyOfferDecision($item, $decision, null);
+            $this->applyOfferDecision($item, $decision, $reason);
             $this->events->record($item, $user, $decision === HiringOfferStatusEnum::ACCEPTED ? 'offer_accepted' : 'offer_rejected', [
                 'offer_id' => $offer->id,
+                'reason' => $reason,
             ]);
 
             return $item->refresh()->load(self::ITEM_RELATIONS);

@@ -246,6 +246,7 @@ class HiringRequestFlowTest extends TestCase
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->getJson("/api/v1/talent/hiring-offers/{$request->items->first()->id}")
             ->assertOk()
+            ->assertJsonPath('data.talent.is_profile_active', true)
             ->assertJsonPath('data.company.industries.0.name', 'Technology')
             ->assertJsonPath('data.company.location', 'Egypt')
             ->assertJsonPath('data.company.website_url', 'https://hiring-workspace.example.test')
@@ -253,6 +254,34 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.no_response_warning.used', 0)
             ->assertJsonPath('data.no_response_warning.maximum', 2)
             ->assertJsonPath('data.no_response_warning.remaining', 2);
+    }
+
+    public function test_talent_can_optionally_explain_an_offer_rejection(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('offer-rejection-reason-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()
+            ->json('data.items.0.id');
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/reject", [
+            'reason' => 'The offered terms do not match my expectations.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.rejection_reason', 'The offered terms do not match my expectations.');
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => 'rejected',
+            'rejection_reason' => 'The offered terms do not match my expectations.',
+        ]);
+        $this->assertDatabaseHas('hiring_request_events', [
+            'request_item_id' => $itemId,
+            'action' => 'offer_rejected',
+        ]);
     }
 
     public function test_s06_offer_interview_and_client_decision_reaches_accepted(): void

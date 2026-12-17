@@ -11,6 +11,7 @@ use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferSortEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\ListTalentHiringOffersRequest;
+use App\Modules\V1\HiringRequests\Presentation\Http\Requests\RejectHiringOfferRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\SaveHiringOfferRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\TalentInterviewReasonRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Resources\HiringInterviewResource;
@@ -96,11 +97,15 @@ class TalentHiringController extends Controller
     }
 
     #[UrlParam('item', 'integer', 'Hiring request item ID, not the offer ID.', example: 7)]
-    #[Response('{"success":true,"message":"Offer rejected successfully.","data":{"id":7,"reference":"RI-2026-ZHPPYLQH","status":"rejected","status_label":"Rejected","interview_required":true,"company":{"id":1,"name":"Qader Technology","logo_url":null},"offer":{"id":10,"proposed_by":"client","salary_amount":"25000.0000","currency":{"id":1,"code":"EGP","symbol":"E£","name":"Egyptian Pound"},"status":"rejected","status_label":"Rejected","sent_at":"2026-11-18T08:24:42.000000Z","response_due_at":"2026-11-20T08:24:42.000000Z","is_overdue":false},"available_actions":["view"],"rejection_reason":null,"hold_reason":null,"cancellation_reason":null}}', 200, 'Offer rejected')]
+    #[Response('{"success":true,"message":"Offer rejected successfully.","data":{"id":7,"reference":"RI-2026-ZHPPYLQH","status":"rejected","status_label":"Rejected","interview_required":true,"company":{"id":1,"name":"Qader Technology","logo_url":null},"offer":{"id":10,"proposed_by":"client","salary_amount":"25000.0000","currency":{"id":1,"code":"EGP","symbol":"E£","name":"Egyptian Pound"},"status":"rejected","status_label":"Rejected","sent_at":"2026-11-18T08:24:42.000000Z","response_due_at":"2026-11-20T08:24:42.000000Z","is_overdue":false},"available_actions":["view"],"rejection_reason":"The offered terms do not match my expectations.","hold_reason":null,"cancellation_reason":null}}', 200, 'Offer rejected')]
     #[Response('{"success":false,"message":"This offer can no longer be actioned."}', 409, 'Offer cannot be actioned')]
-    public function reject(Request $request, int $item, HiringOfferWorkflow $workflow): JsonResponse
+    public function reject(RejectHiringOfferRequest $request, int $item, HiringOfferWorkflow $workflow): JsonResponse
     {
-        return ApiResponse::updated(new HiringRequestItemResource($workflow->talentReject($request->user(), $item)), __('hiring.offer_rejected'));
+        return ApiResponse::updated(new HiringRequestItemResource($workflow->talentReject(
+            $request->user(),
+            $item,
+            $request->validated('reason'),
+        )), __('hiring.offer_rejected'));
     }
 
     #[UrlParam('item', 'integer', 'Hiring request item ID, not the offer ID.', example: 7)]

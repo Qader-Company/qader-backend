@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceAccessService;
 use App\Modules\V1\AccessControl\Domain\ValueObjects\ClientPermissionEnum;
 use App\Modules\V1\Payments\Application\Services\CreatePaymentCheckoutService;
+use App\Modules\V1\Payments\Application\Services\ReconcilePendingPaymentsService;
 use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Payments\Presentation\Http\Requests\CreatePaymentCheckoutRequest;
 use App\Modules\V1\Payments\Presentation\Http\Resources\PaymentCheckoutResource;
@@ -48,17 +49,23 @@ class ClientPaymentController extends Controller
      * Get Payment Status
      *
      * Non-final statuses are `pending` and `processing`. Final statuses are `paid`, `failed`, `cancelled`, and `expired`.
-     * Pending payments are also reconciled with the gateway by the scheduled backend fallback.
+     * Reading a non-final payment verifies its latest status with the gateway. Pending payments are also reconciled
+     * by the scheduled backend fallback when the status endpoint is not called.
      *
      * @response scenario="Payment status" {"success":true,"data":{"reference":"e0b12a2f-b56a-47fb-b8ef-554b28c67dda","service":"qader_expert_opinion","amount":"250.0000","currency":"EGP","status":"paid","paid_at":"2026-11-25T12:02:00.000000Z","created_at":"2026-11-25T12:00:00.000000Z"}}
      * @response 403 scenario="Missing marketplace permission" {"success":false,"message":"You do not have permission to perform this action."}
      * @response 404 scenario="Payment not found for client owner" {"success":false,"message":"The requested resource was not found."}
      */
-    public function show(Request $request, Workspace $workspace, Payment $payment, WorkspaceAccessService $access)
-    {
+    public function show(
+        Request $request,
+        Workspace $workspace,
+        Payment $payment,
+        WorkspaceAccessService $access,
+        ReconcilePendingPaymentsService $reconciliation,
+    ) {
         $access->authorize($request->user(), $workspace, ClientPermissionEnum::MARKETPLACE_VIEW->value);
         abort_unless((int) $payment->owner_client_id === (int) $workspace->owner_client_id, 404);
 
-        return ApiResponse::success(new PaymentResource($payment));
+        return ApiResponse::success(new PaymentResource($reconciliation->reconcilePayment($payment)));
     }
 }

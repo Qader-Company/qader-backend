@@ -10,4 +10,9 @@ enum PaymentStatusEnum: string
     case FAILED = 'failed';
     case CANCELLED = 'cancelled';
     case EXPIRED = 'expired';
+
+    public function isFinal(): bool
+    {
+        return in_array($this, [self::PAID, self::FAILED, self::CANCELLED, self::EXPIRED], true);
+    }
 }

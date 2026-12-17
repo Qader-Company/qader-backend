@@ -59,6 +59,7 @@ class HiringRequestItemResource extends JsonResource
             'talent' => [
                 'id' => $talent?->id,
                 'talent_code' => $talent?->talent_code,
+                'is_profile_active' => (bool) $talent?->is_profile_active,
                 'job_title' => $this->jobTitle === null ? null : [
                     'id' => $this->jobTitle->id,
                     'name' => $this->jobTitle->name,

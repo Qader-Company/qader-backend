@@ -5,6 +5,7 @@ namespace App\Modules\V1\Payments\Presentation\Http\Controllers;
 use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Modules\V1\Payments\Application\Services\CreatePaymentCheckoutService;
+use App\Modules\V1\Payments\Application\Services\ReconcilePendingPaymentsService;
 use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Payments\Presentation\Http\Requests\CreatePaymentCheckoutRequest;
 use App\Modules\V1\Payments\Presentation\Http\Resources\PaymentCheckoutResource;
@@ -35,10 +36,21 @@ class TalentPaymentController extends Controller
         ));
     }
 
-    public function show(Request $request, Payment $payment)
-    {
+    /**
+     * Get Payment Status
+     *
+     * Reading a `pending` or `processing` payment verifies its latest status with the payment gateway.
+     *
+     * @response scenario="Paid" {"success":true,"data":{"reference":"7b846da6-4cf8-42a3-aebc-e47d97d79261","service":"detailed_rejection_feedback","amount":"100.0000","currency":"EGP","status":"paid","paid_at":"2026-12-17T12:02:00.000000Z","created_at":"2026-12-17T12:00:00.000000Z"}}
+     * @response 404 scenario="Payment does not belong to talent" {"success":false,"message":"The requested resource was not found."}
+     */
+    public function show(
+        Request $request,
+        Payment $payment,
+        ReconcilePendingPaymentsService $reconciliation,
+    ) {
         abort_unless((int) $payment->payer_user_id === (int) $request->user()->id, 404);
 
-        return ApiResponse::success(new PaymentResource($payment));
+        return ApiResponse::success(new PaymentResource($reconciliation->reconcilePayment($payment)));
     }
 }

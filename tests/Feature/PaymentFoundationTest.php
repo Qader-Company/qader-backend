@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\CheckApiKey;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Payments\Application\Data\PaymentWebhookData;
@@ -28,11 +29,31 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PaymentFoundationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_reading_a_non_final_payment_reconciles_it_with_the_gateway(): void
+    {
+        $this->withoutMiddleware(CheckApiKey::class);
+        [$payment, $attempt] = $this->processingPaymentAttempt();
+        $payment->update(['status' => PaymentStatusEnum::PENDING]);
+        $attempt->update(['attempt_status' => PaymentAttemptStatusEnum::PENDING]);
+        Sanctum::actingAs($payment->payer, ['access', 'talent']);
+
+        $this->getJson("/api/v1/talent/payments/{$payment->reference}")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'processing');
+
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'payment_attempt_id' => $attempt->id,
+            'event_type' => 'payment.reconciled',
+            'processing_status' => PaymentWebhookStatusEnum::PROCESSED->value,
+        ]);
+    }
 
     public function test_backend_reuses_the_same_payment_and_active_attempt_for_the_same_purchase(): void
     {
