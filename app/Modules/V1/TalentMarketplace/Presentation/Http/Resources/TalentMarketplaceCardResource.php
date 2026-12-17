@@ -56,6 +56,7 @@ class TalentMarketplaceCardResource extends JsonResource
                 'label' => __("enums.seniority_levels.{$seniority}"),
             ],
             'years_of_experience' => $this->years_of_experience,
+            'notice_period_days' => $this->notice_period_days,
             'location' => [
                 'country' => $this->whenLoaded('residenceCountry', fn () => $this->residenceCountry ? [
                     'id' => $this->residenceCountry->id,

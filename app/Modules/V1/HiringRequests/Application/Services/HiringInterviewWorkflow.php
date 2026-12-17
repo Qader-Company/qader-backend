@@ -75,6 +75,7 @@ class HiringInterviewWorkflow
                 ? $item->interview()->create($values)
                 : tap($interview)->update($values);
             $item->update(['status' => HiringRequestItemStatusEnum::INTERVIEW]);
+            $item->touch();
             $this->events->record($item, $user, $previous === null ? 'interview_proposed' : 'interview_rescheduled', [
                 'interview_id' => $interview->id,
                 'previous' => $previous,
@@ -168,6 +169,7 @@ class HiringInterviewWorkflow
                 'meeting_url' => $meetingUrl,
             ]);
             $item->update(['status' => HiringRequestItemStatusEnum::INTERVIEW]);
+            $item->touch();
             $this->events->record($item, $user, 'interview_confirmed', [
                 'interview_id' => $interview->id,
                 'starts_at' => $interview->starts_at,
@@ -191,6 +193,7 @@ class HiringInterviewWorkflow
                 throw new ConflictHttpException(__('hiring.interview_start_not_allowed'));
             }
             $interview->update(['status' => HiringInterviewStatusEnum::IN_PROGRESS, 'started_at' => now()]);
+            $item->touch();
             $this->events->record($item, $user, 'interview_started', ['interview_id' => $interview->id, 'source' => 'manual']);
 
             return $this->load($interview);
@@ -229,6 +232,7 @@ class HiringInterviewWorkflow
                 $item = $interview->item;
                 if ($interview->status === HiringInterviewStatusEnum::CONFIRMED && now()->gte($interview->starts_at) && now()->lt($interview->ends_at)) {
                     $interview->update(['status' => HiringInterviewStatusEnum::IN_PROGRESS, 'started_at' => $interview->started_at ?? $interview->starts_at]);
+                    $item->touch();
                     $this->events->record($item, null, 'interview_started', ['interview_id' => $interview->id, 'source' => 'automatic']);
                     $count++;
                 }
@@ -258,6 +262,7 @@ class HiringInterviewWorkflow
             'status' => HiringInterviewStatusEnum::CANCELLED,
             'google_calendar_event_id' => null,
         ]);
+        $item->touch();
         $this->events->record($item, $actor, $action, ['interview_id' => $interview->id]);
     }
 
@@ -305,6 +310,7 @@ class HiringInterviewWorkflow
             ) {
                 $interview->update(['status' => HiringInterviewStatusEnum::AWAITING_ADMIN_CONFIRMATION]);
             }
+            $interview->item->touch();
             $this->events->record($interview->item, $user, 'interview_schedule_responded', [
                 'interview_id' => $interview->id,
                 'party' => $party,

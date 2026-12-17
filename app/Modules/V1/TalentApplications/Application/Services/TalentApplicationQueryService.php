@@ -58,6 +58,7 @@ class TalentApplicationQueryService
                 'evaluation.evaluator.user',
                 'interview.admins.user',
                 'interview.slots',
+                'interview.evaluation.evaluator.user',
                 'interviews:id,application_id',
                 'blacklistEntry',
             ])
@@ -143,9 +144,17 @@ class TalentApplicationQueryService
             if ($interview?->status === InterviewStatusEnum::CANCELLED) {
                 $actions[] = 'schedule_another_interview';
             }
+
+            if (
+                $interview?->status === InterviewStatusEnum::COMPLETED
+                && $interview->evaluation !== null
+                && $has(AdminPermissionEnum::INTERVIEWS_DECIDE)
+            ) {
+                array_push($actions, 'accept', 'reject', 'schedule_another_interview');
+            }
         }
 
-        return $actions;
+        return array_values(array_unique($actions));
     }
 
     private function filteredQuery(array $filters, Admin $actor): Builder

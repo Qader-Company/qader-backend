@@ -156,7 +156,10 @@ class HiringRequestItemResource extends JsonResource
 
         if ($portal === 'client') {
             if ($this->isOperational($status)) {
-                array_push($actions, 'hold', 'cancel');
+                if (! $this->hasExpiredOffer()) {
+                    $actions[] = 'hold';
+                }
+                $actions[] = 'cancel';
             }
             if ($status === HiringRequestItemStatusEnum::ON_HOLD) {
                 array_push($actions, 'resume', 'cancel');
@@ -190,7 +193,10 @@ class HiringRequestItemResource extends JsonResource
                 $actions[] = 'schedule_interview';
             }
             if ($this->isOperational($status)) {
-                array_push($actions, 'hold', 'cancel');
+                if (! $this->hasExpiredOffer()) {
+                    $actions[] = 'hold';
+                }
+                $actions[] = 'cancel';
             }
             if ($status === HiringRequestItemStatusEnum::ON_HOLD) {
                 array_push($actions, 'resume', 'cancel');
@@ -236,6 +242,14 @@ class HiringRequestItemResource extends JsonResource
             HiringRequestItemStatusEnum::REJECTED, HiringRequestItemStatusEnum::CANCELLED,
             HiringRequestItemStatusEnum::COMPLETED,
         ], true);
+    }
+
+    private function hasExpiredOffer(): bool
+    {
+        return $this->status === HiringRequestItemStatusEnum::OFFER
+            && ($this->latestOffer?->status === HiringOfferStatusEnum::EXPIRED
+                || ($this->latestOffer?->status === HiringOfferStatusEnum::PENDING
+                    && $this->latestOffer->response_due_at?->isPast() === true));
     }
 
     private function event(string $action): mixed

@@ -243,6 +243,7 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             ->assertJsonMissingPath('data.data')
             ->assertJsonCount(1, 'data.selections')
             ->assertJsonPath('data.selections.0.id', $talent->id)
+            ->assertJsonPath('data.selections.0.notice_period_days', 30)
             ->assertJsonCount(1, 'data.contract_types')
             ->assertJsonPath('data.contract_types.0.type', 'managed')
             ->assertJsonPath('data.contract_types.0.name', 'Managed Contract')
@@ -432,6 +433,7 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             'professional_summary' => 'Experienced backend engineer.',
             'phone_country_code' => '+20',
             'phone_number' => '1000000000',
+            'notice_period_days' => 30,
             'profile_completion_percentage' => 100,
             'onboarding_completed_at' => now(),
         ]);

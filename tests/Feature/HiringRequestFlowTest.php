@@ -411,6 +411,16 @@ class HiringRequestFlowTest extends TestCase
         $first->update(['response_due_at' => now()->subMinute()]);
         app(HiringOfferExpirationService::class)->expire($first->id);
 
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $expiredItem = $this->getJson("/api/v1/admin/hiring-requests/{$requestId}")
+            ->assertOk()
+            ->json('data.items.0');
+        $this->assertNotContains('hold', $expiredItem['available_actions']);
+        $this->assertContains('cancel', $expiredItem['available_actions']);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$item['id']}/hold", [
+            'reason' => 'An expired offer must not be held.',
+        ])->assertConflict();
+
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->getJson("/api/v1/talent/hiring-offers/{$item['id']}")
             ->assertOk()
@@ -475,12 +485,16 @@ class HiringRequestFlowTest extends TestCase
         $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")->assertOk();
 
         Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $staleUpdatedAt = now()->subDay()->startOfSecond();
+        HiringRequestItem::query()->whereKey($itemId)->update(['updated_at' => $staleUpdatedAt]);
         $scheduled = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
             'starts_at' => now()->addDay()->toIso8601String(),
         ])->assertOk()
             ->assertJsonPath('data.status', 'awaiting_responses')
             ->assertJsonPath('data.available_actions.0', 'respond_to_interview_on_behalf');
+        $this->assertTrue(HiringRequestItem::query()->findOrFail($itemId)->updated_at->gt($staleUpdatedAt));
 
+        HiringRequestItem::query()->whereKey($itemId)->update(['updated_at' => $staleUpdatedAt]);
         $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/respond-on-behalf", [
             'party' => 'talent',
             'response' => 'accepted',
@@ -489,6 +503,7 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.talent_response.status', 'accepted')
             ->assertJsonPath('data.client_response.status', 'pending')
             ->assertJsonPath('data.status', 'awaiting_responses');
+        $this->assertTrue(HiringRequestItem::query()->findOrFail($itemId)->updated_at->gt($staleUpdatedAt));
 
         $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/respond-on-behalf", [
             'party' => 'client',

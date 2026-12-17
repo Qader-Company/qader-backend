@@ -9,6 +9,7 @@ use App\Modules\V1\TalentApplications\Application\Data\CalendarMeetingData;
 use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\AdminTalentStateService;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
+use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQueryService;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationReviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\TalentInterviewWorkflow;
 use App\Modules\V1\TalentApplications\Domain\Models\InterviewSlot;
@@ -96,6 +97,17 @@ class TalentApplicationFinalStateWorkflowTest extends TestCase
             'psychology_report' => null,
             'final_feedback' => 'Recommended for acceptance.',
         ], $admin);
+
+        $application = app(TalentApplicationQueryService::class)->findForDetails($application->id);
+        $actions = app(TalentApplicationQueryService::class)->availableActions(
+            $application,
+            $admin->user()->firstOrFail(),
+            $admin,
+        );
+        $this->assertContains('accept', $actions);
+        $this->assertContains('reject', $actions);
+        $this->assertContains('schedule_another_interview', $actions);
+
         $accepted = $workflow->accept($application->id, $admin);
         $this->assertSame(TalentApplicationStatusEnum::ACCEPTED, $accepted->status);
 

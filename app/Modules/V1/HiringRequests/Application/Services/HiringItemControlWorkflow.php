@@ -119,6 +119,9 @@ class HiringItemControlWorkflow
             if (! $this->isOperational($item->status) || $item->status === HiringRequestItemStatusEnum::ON_HOLD) {
                 throw new ConflictHttpException(__('hiring.hold_not_allowed'));
             }
+            if ($this->hasExpiredOffer($item)) {
+                throw new ConflictHttpException(__('hiring.hold_not_allowed'));
+            }
             $previousStatus = $item->status;
             $previousOfferDueAt = $item->latestOffer?->response_due_at;
             $previousDecisionDueAt = $item->decision_due_at;
@@ -206,6 +209,16 @@ class HiringItemControlWorkflow
             HiringRequestItemStatusEnum::REJECTED, HiringRequestItemStatusEnum::CANCELLED,
             HiringRequestItemStatusEnum::COMPLETED,
         ], true);
+    }
+
+    private function hasExpiredOffer(HiringRequestItem $item): bool
+    {
+        $offer = $item->latestOffer;
+
+        return $item->status === HiringRequestItemStatusEnum::OFFER
+            && ($offer?->status === HiringOfferStatusEnum::EXPIRED
+                || ($offer?->status === HiringOfferStatusEnum::PENDING
+                    && $offer->response_due_at?->isPast() === true));
     }
 
     private function load(HiringRequestItem $item): HiringRequestItem
