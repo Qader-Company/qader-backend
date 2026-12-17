@@ -6,6 +6,7 @@ use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceRoleService;
 use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
+use App\Modules\V1\AccessControl\Presentation\Http\Requests\ListWorkspaceRolesRequest;
 use App\Modules\V1\AccessControl\Presentation\Http\Requests\StoreWorkspaceRoleRequest;
 use App\Modules\V1\AccessControl\Presentation\Http\Requests\UpdateWorkspaceRoleRequest;
 use App\Modules\V1\AccessControl\Presentation\Http\Requests\UpdateWorkspaceRoleStatusRequest;
@@ -20,9 +21,9 @@ class WorkspaceAccessControlController extends Controller
         return ApiResponse::success($s->permissions($r->user(), $workspace));
     }
 
-    public function index(Request $r, Workspace $workspace, WorkspaceRoleService $s)
+    public function index(ListWorkspaceRolesRequest $r, Workspace $workspace, WorkspaceRoleService $s)
     {
-        return ApiResponse::success(WorkspaceRoleResource::collection($s->roles($r->user(), $workspace)));
+        return ApiResponse::success(WorkspaceRoleResource::collection($s->roles($r->user(), $workspace, $r->validated())));
     }
 
     public function show(Request $r, Workspace $workspace, WorkspaceRole $role, WorkspaceRoleService $s)

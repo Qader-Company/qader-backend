@@ -4,14 +4,15 @@ namespace App\Modules\V1\Workspaces\Application\Services;
 
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceAccessService;
 use App\Modules\V1\Clients\Application\UseCases\CreateClientAccountUseCase;
+use App\Modules\V1\Trash\Application\Services\TrashRelationshipGuard;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
 use App\Modules\V1\Workspaces\Application\Mail\WorkspaceMemberAccountMail;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use App\Modules\V1\Workspaces\Domain\ValueObjects\WorkspaceMemberStatusEnum;
-use App\Modules\V1\Trash\Application\Services\TrashRelationshipGuard;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -25,11 +26,26 @@ class WorkspaceTeamService
         private readonly TrashRelationshipGuard $trashGuard,
     ) {}
 
-    public function members(User $user, Workspace $workspace)
+    public function members(User $user, Workspace $workspace, array $filters = [])
     {
         $this->access->authorize($user, $workspace, 'client.members.view');
 
-        return $workspace->members()->with(['client.user', 'roles'])->latest('joined_at')->get();
+        return $workspace->members()
+            ->with(['client.user', 'roles'])
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->whereHas('client.user', fn (Builder $user) => $user
+                    ->where('first_name', 'like', $like)
+                    ->orWhere('last_name', 'like', $like)
+                    ->orWhere('email', 'like', $like));
+            })
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['role_id'] ?? null, fn (Builder $query, int $roleId) => $query
+                ->whereHas('roles', fn (Builder $role) => $role
+                    ->where('workspace_roles.id', $roleId)
+                    ->where('workspace_roles.workspace_id', $workspace->id)))
+            ->latest('joined_at')
+            ->get();
     }
 
     public function member(User $user, Workspace $workspace, WorkspaceMember $member): WorkspaceMember

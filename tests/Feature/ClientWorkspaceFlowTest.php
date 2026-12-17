@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\CheckApiKey;
-use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceRoleService;
+use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\Cities\Domain\Models\City;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\Countries\Domain\Models\Country;
@@ -56,6 +56,11 @@ class ClientWorkspaceFlowTest extends TestCase
         $this->assertSame('active', $member->status->value);
         $this->assertTrue($member->client->user->must_change_password);
         $this->assertDatabaseHas('workspace_members', ['workspace_id' => $workspace->id, 'client_id' => $member->client_id, 'deleted_at' => null]);
+        $this->assertSame([$member->id], $team->members($owner, $workspace, ['search' => 'member@example.test'])->pluck('id')->all());
+        $this->assertSame([], $team->members($owner, $workspace, ['status' => 'suspended'])->pluck('id')->all());
+        $this->assertSame([$member->id], $team->members($owner, $workspace, ['role_id' => $manager->id])->pluck('id')->all());
+        $this->assertSame([$manager->id], $roles->roles($owner, $workspace, ['search' => 'Manager'])->pluck('id')->all());
+        $this->assertFalse($roles->roles($owner, $workspace, ['is_active' => false])->contains('id', $manager->id));
 
         $outsider = $this->clientUser('outsider@example.test');
         $this->expectException(ModelNotFoundException::class);

@@ -45,7 +45,14 @@ class ClientPaymentController extends Controller
     }
 
     /**
+     * Get Payment Status
+     *
+     * Non-final statuses are `pending` and `processing`. Final statuses are `paid`, `failed`, `cancelled`, and `expired`.
+     * Pending payments are also reconciled with the gateway by the scheduled backend fallback.
+     *
      * @response scenario="Payment status" {"success":true,"data":{"reference":"e0b12a2f-b56a-47fb-b8ef-554b28c67dda","service":"qader_expert_opinion","amount":"250.0000","currency":"EGP","status":"paid","paid_at":"2026-11-25T12:02:00.000000Z","created_at":"2026-11-25T12:00:00.000000Z"}}
+     * @response 403 scenario="Missing marketplace permission" {"success":false,"message":"You do not have permission to perform this action."}
+     * @response 404 scenario="Payment not found for client owner" {"success":false,"message":"The requested resource was not found."}
      */
     public function show(Request $request, Workspace $workspace, Payment $payment, WorkspaceAccessService $access)
     {

@@ -8,6 +8,7 @@ use App\Modules\V1\AccessControl\Domain\ValueObjects\ClientPermissionEnum;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,11 +34,22 @@ class WorkspaceRoleService
             ])->values()->all();
     }
 
-    public function roles(User $user, Workspace $workspace)
+    public function roles(User $user, Workspace $workspace, array $filters = [])
     {
         $this->access->authorize($user, $workspace, 'client.roles.view');
 
-        return $workspace->roles()->with('permissions')->withCount('members')->orderBy('name_en')->get();
+        return $workspace->roles()
+            ->with('permissions')
+            ->withCount('members')
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->where(fn (Builder $role) => $role
+                    ->where('name_en', 'like', $like)
+                    ->orWhere('name_ar', 'like', $like));
+            })
+            ->when(array_key_exists('is_active', $filters), fn (Builder $query) => $query->where('is_active', $filters['is_active']))
+            ->orderBy('name_en')
+            ->get();
     }
 
     public function role(User $user, Workspace $workspace, WorkspaceRole $role): WorkspaceRole

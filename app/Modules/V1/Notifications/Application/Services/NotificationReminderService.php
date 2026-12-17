@@ -144,7 +144,16 @@ class NotificationReminderService
         $params = $this->hiring->params($item->hiringRequest, $item);
         foreach ($parties as $party) {
             $recipient = $this->recipients->hiringParty($party, $item->hiringRequest, $item);
-            $this->notifier->send($recipient['ids'], $type, $params, [], $recipient['target_id'], $recipient['workspace_id']);
+            $this->notifier->send(
+                $recipient['ids'],
+                $type,
+                $params,
+                [],
+                $recipient['target_id'],
+                $recipient['workspace_id'],
+                null,
+                $item->hiring_request_id,
+            );
         }
     }
 

@@ -132,6 +132,7 @@ class NotificationApiTest extends TestCase
                 'title' => 'New hiring offer',
                 'screen' => 'hiring_offer_details',
                 'item_id' => 9,
+                ...($workspace ? ['hiring_request_id' => 20] : []),
                 ...($workspace ? ['workspace_id' => $workspace->id] : []),
             ],
         ]);
@@ -144,6 +145,7 @@ class NotificationApiTest extends TestCase
             ->getJson("{$prefix}?unread_only=true")
             ->assertOk()
             ->assertJsonPath('data.notifications.0.id', $notificationId)
+            ->when($workspace !== null, fn ($response) => $response->assertJsonPath('data.notifications.0.hiring_request_id', 20))
             ->assertJsonPath('data.meta.total', 1);
 
         $this->withToken($token->plainTextToken)

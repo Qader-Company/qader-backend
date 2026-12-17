@@ -71,6 +71,7 @@ class HiringNotificationHandler
             $this->notifier->send(
                 $recipient['ids'], $type, $params, $translated,
                 $recipient['target_id'], $recipient['workspace_id'], $event->actor_user_id,
+                $request->id,
             );
         }
     }

@@ -185,6 +185,21 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.progress', 100);
     }
 
+    public function test_client_hiring_request_list_can_be_filtered_by_creation_date(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->assertCreated()->json('data.id');
+        HiringRequest::query()->whereKey($requestId)->update(['created_at' => '2026-12-10 10:00:00']);
+
+        $this->getJson($this->clientUrl().'?date_from=2026-12-11')
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 0);
+
+        $this->getJson($this->clientUrl().'?date_from=2026-12-01&date_to=2026-12-10')
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.requests.0.id', $requestId);
+    }
+
     public function test_same_talent_cannot_be_submitted_twice_while_request_is_active(): void
     {
         $this->postJson($this->clientUrl(), $this->draftBody())->assertCreated();
@@ -960,6 +975,61 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonCount(3, 'data.suggested_replacements')
             ->assertJsonPath('data.suggested_replacements.0.job_title.name', 'Backend Developer')
             ->assertJsonMissingPath('data.suggested_replacements.0.full_name');
+    }
+
+    public function test_client_can_send_the_previous_offer_to_an_eligible_replacement(): void
+    {
+        $replacementUser = User::query()->create([
+            'first_name' => 'Replacement', 'last_name' => 'Talent',
+            'email' => 'replacement-offer@example.test', 'password' => 'Password123!',
+            'type' => PortalTypeEnum::TALENT, 'is_active' => true, 'email_verified_at' => now(),
+        ]);
+        $replacement = Talent::query()->create([
+            'user_id' => $replacementUser->id,
+            'professional_field_id' => $this->talent->professional_field_id,
+            'job_title_id' => $this->talent->job_title_id,
+            'years_of_experience' => 5,
+            'is_profile_active' => true,
+            'expected_salary_min' => 5000,
+            'expected_salary_max' => 7000,
+            'expected_currency_id' => $this->currency->id,
+            'notice_period_days' => 21,
+        ]);
+        TalentApplication::query()->create([
+            'talent_id' => $replacement->id,
+            'status' => TalentApplicationStatusEnum::ACCEPTED,
+            'submitted_at' => now()->subDay(),
+            'review_decided_at' => now(),
+            'profile_completion_at_submission' => 100,
+        ]);
+
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('replacement-offer-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()
+            ->json('data.items.0.id');
+        HiringRequestItem::query()->whereKey($itemId)->update(['status' => HiringRequestItemStatusEnum::REJECTED]);
+        HiringOffer::query()->where('request_item_id', $itemId)->latest('id')->firstOrFail()->update([
+            'status' => 'rejected',
+            'responded_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->owner, ['access', 'client']);
+        $this->postJson(
+            "/api/v1/client/workspaces/{$this->workspace->id}/hiring-request-items/{$itemId}/replacement-offers",
+            ['talent_id' => $replacement->id, 'use_previous_offer' => true],
+        )->assertCreated()
+            ->assertJsonPath('data.status', 'offer')
+            ->assertJsonPath('data.talent.id', $replacement->id)
+            ->assertJsonPath('data.offer.salary_amount', '6500.0000')
+            ->assertJsonPath('data.offer.work_mode', 'remote')
+            ->assertJsonPath('data.offer.notice_period_days', 30);
+
+        $this->assertDatabaseHas('hiring_request_events', [
+            'hiring_request_id' => $requestId,
+            'action' => 'offer_sent',
+        ]);
     }
 
     public function test_cancelled_item_exposes_actor_and_date_without_changing_existing_fields(): void

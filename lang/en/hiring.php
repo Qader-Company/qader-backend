@@ -36,6 +36,8 @@ return [
     'active_only' => 'Only an active hiring request can be completed.',
     'items_must_be_finalized' => 'All hiring request items must be accepted, rejected, or cancelled before completing the request.',
     'replacement_not_available' => 'Suggested replacements are only available for a rejected hiring item.',
+    'replacement_offer_sent' => 'The replacement offer was sent successfully.',
+    'replacement_currency_mismatch' => 'The previous offer uses a different currency from this talent expected salary.',
     'interview_response_saved' => 'Interview response saved successfully.',
     'interview_reason_required' => 'A reason is required for changing or apologizing for the interview.',
     'interview_proposal_not_allowed' => 'A new interview time cannot be proposed in the current state.',

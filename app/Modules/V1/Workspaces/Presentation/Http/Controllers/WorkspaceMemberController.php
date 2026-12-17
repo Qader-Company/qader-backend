@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\V1\Workspaces\Application\Services\WorkspaceTeamService;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
+use App\Modules\V1\Workspaces\Presentation\Http\Requests\ListWorkspaceMembersRequest;
 use App\Modules\V1\Workspaces\Presentation\Http\Requests\StoreWorkspaceMemberRequest;
 use App\Modules\V1\Workspaces\Presentation\Http\Requests\UpdateWorkspaceMemberRequest;
 use App\Modules\V1\Workspaces\Presentation\Http\Resources\WorkspaceMemberResource;
@@ -14,9 +15,9 @@ use Illuminate\Http\Request;
 
 class WorkspaceMemberController extends Controller
 {
-    public function index(Request $r, Workspace $workspace, WorkspaceTeamService $s)
+    public function index(ListWorkspaceMembersRequest $r, Workspace $workspace, WorkspaceTeamService $s)
     {
-        return ApiResponse::success(WorkspaceMemberResource::collection($s->members($r->user(), $workspace)));
+        return ApiResponse::success(WorkspaceMemberResource::collection($s->members($r->user(), $workspace, $r->validated())));
     }
 
     public function show(Request $r, Workspace $workspace, WorkspaceMember $member, WorkspaceTeamService $s)

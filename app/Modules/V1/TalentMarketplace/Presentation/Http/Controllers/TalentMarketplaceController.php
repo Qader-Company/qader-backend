@@ -93,6 +93,11 @@ class TalentMarketplaceController extends Controller
      * List Suggested Talent Replacements
      *
      * Accepts the optional `display_currency_id` query parameter and applies it to every suggested talent card.
+     *
+     * @response 200 scenario="Suggestions available" {"success":true,"data":{"suggested_replacements":[{"id":22,"talent_code":"QDR-AB12CD34","job_title":{"id":10,"name":"Backend Developer"},"notice_period_days":30,"indicative_salary":{"minimum":5000,"maximum":7000,"currency":{"id":1,"code":"USD","symbol":"$","name":"US Dollar"}},"is_selected":false,"available_actions":["view_profile","add_to_squad"]}]}}
+     * @response 403 scenario="Missing marketplace permission" {"success":false,"message":"You do not have permission to perform this action."}
+     * @response 404 scenario="Hiring item not found" {"success":false,"message":"The requested resource was not found."}
+     * @response 409 scenario="Item is not rejected" {"success":false,"message":"Suggested replacements are only available for a rejected hiring item."}
      */
     public function suggestedReplacements(
         DisplayMarketplaceCurrencyRequest $request,

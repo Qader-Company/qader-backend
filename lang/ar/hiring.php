@@ -36,6 +36,8 @@ return [
     'active_only' => 'يمكن إكمال طلب التعيين النشط فقط.',
     'items_must_be_finalized' => 'يجب قبول أو رفض أو إلغاء جميع عناصر طلب التعيين قبل إكمال الطلب.',
     'replacement_not_available' => 'تتاح البدائل المقترحة فقط لعنصر تعيين مرفوض.',
+    'replacement_offer_sent' => 'تم إرسال عرض الموهبة البديلة بنجاح.',
+    'replacement_currency_mismatch' => 'عملة العرض السابق مختلفة عن عملة الراتب المتوقع للموهبة البديلة.',
     'interview_response_saved' => 'تم حفظ الرد على موعد المقابلة بنجاح.',
     'interview_reason_required' => 'السبب مطلوب عند طلب تغيير الموعد أوالاعتذار عن المقابلة.',
     'interview_proposal_not_allowed' => 'لا يمكن اقتراح موعد مقابلة جديد في الحالة الحالية.',

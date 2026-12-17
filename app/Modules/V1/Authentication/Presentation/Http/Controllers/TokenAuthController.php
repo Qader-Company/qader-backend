@@ -62,6 +62,16 @@ class TokenAuthController extends Controller
         );
     }
 
+    /**
+     * Log in to a portal
+     *
+     * Client and talent login use the same response structure; `user.type` identifies the portal.
+     *
+     * @response 200 scenario="Client login" {"success":true,"message":"Logged in successfully.","data":{"user":{"id":4,"first_name":"Demo","last_name":"Client","email":"client@qader.test","type":"client","roles":[],"permissions":[]},"access_token":{"token":"1|access-token","ttl":3600},"refresh_token":{"token":"2|refresh-token","ttl":2592000}}}
+     * @response 403 scenario="Email verification required" {"success":false,"message":"Verify your account.","data":{"user":{"id":4,"type":"client"},"verification_token":{"token":"verification-token","ttl":600}}}
+     * @response 422 scenario="Validation failed" {"success":false,"message":"The given data was invalid.","errors":{"email":["The email field is required."]}}
+     * @response 423 scenario="Account pending deletion" {"success":false,"message":"Your account is pending deletion.","data":{"code":"account_pending_deletion","restore_until":"2027-01-15T10:00:00+02:00"}}
+     */
     public function login(
         LoginRequest $request,
         string $type,

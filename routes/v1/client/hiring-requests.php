@@ -12,6 +12,7 @@ Route::get('{workspace}/hiring-requests/{hiringRequest}', [ClientHiringRequestCo
 Route::get('{workspace}/hired-talents', [HiredTalentController::class, 'index']);
 Route::get('{workspace}/hired-talents/{item}', [HiredTalentController::class, 'show'])->whereNumber(['workspace', 'item']);
 Route::get('{workspace}/hiring-request-items/{item}/suggested-replacements', [TalentMarketplaceController::class, 'suggestedReplacements'])->whereNumber(['workspace', 'item']);
+Route::post('{workspace}/hiring-request-items/{item}/replacement-offers', [ClientHiringRequestController::class, 'sendReplacementOffer'])->whereNumber(['workspace', 'item']);
 Route::get('{workspace}/hiring-interviews/{interview}', [ClientHiringWorkflowController::class, 'interview'])->whereNumber(['workspace', 'interview']);
 Route::post('{workspace}/hiring-interviews/{interview}/accept-schedule', [ClientHiringWorkflowController::class, 'acceptInterviewSchedule'])->whereNumber(['workspace', 'interview']);
 Route::post('{workspace}/hiring-interviews/{interview}/request-schedule-change', [ClientHiringWorkflowController::class, 'requestInterviewScheduleChange'])->whereNumber(['workspace', 'interview']);

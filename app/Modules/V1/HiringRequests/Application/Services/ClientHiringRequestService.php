@@ -7,6 +7,7 @@ use App\Modules\V1\AccessControl\Domain\ValueObjects\ClientPermissionEnum;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequest;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringContractTypeEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferPartyEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
@@ -44,6 +45,8 @@ class ClientHiringRequestService
     public function __construct(
         private readonly WorkspaceAccessService $access,
         private readonly ContractConfigurationResolver $contracts,
+        private readonly HiringRuntimeSettings $settings,
+        private readonly HiringEventRecorder $events,
     ) {}
 
     public function paginate(User $user, Workspace $workspace, array $filters): LengthAwarePaginator
@@ -63,6 +66,8 @@ class ClientHiringRequestService
             ])
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where('reference', 'like', '%'.addcslashes($search, '%_\\').'%'))
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
             ->latest()
             ->paginate((int) ($filters['per_page'] ?? 15));
         $paginator->getCollection()->each(fn (HiringRequest $request) => $request
@@ -140,6 +145,136 @@ class ClientHiringRequestService
         $request->setAttribute('available_actions', ['view']);
 
         return $request;
+    }
+
+    public function sendReplacementOffer(
+        User $user,
+        Workspace $workspace,
+        int $rejectedItemId,
+        array $data,
+    ): HiringRequestItem {
+        $this->access->authorize($user, $workspace, ClientPermissionEnum::HIRING_REQUESTS_MANAGE->value);
+
+        return DB::transaction(function () use ($user, $workspace, $rejectedItemId, $data): HiringRequestItem {
+            $rejectedItem = HiringRequestItem::query()
+                ->whereHas('hiringRequest', fn (Builder $request) => $request
+                    ->where('workspace_id', $workspace->id)
+                    ->where('status', HiringRequestStatusEnum::ACTIVE->value))
+                ->with(['hiringRequest', 'latestOffer', 'talent'])
+                ->lockForUpdate()
+                ->findOrFail($rejectedItemId);
+
+            if ($rejectedItem->status !== HiringRequestItemStatusEnum::REJECTED || $rejectedItem->latestOffer === null) {
+                throw ValidationException::withMessages([
+                    'item' => [__('hiring.replacement_not_available')],
+                ]);
+            }
+
+            $talent = $this->eligibleReplacementTalent($workspace, $rejectedItem, (int) $data['talent_id']);
+            $usePrevious = (bool) $data['use_previous_offer'];
+            $contractTypeValue = $usePrevious
+                ? $rejectedItem->contract_type->value
+                : (string) $data['contract_type'];
+            $salary = $usePrevious
+                ? (float) $rejectedItem->latestOffer->salary_amount
+                : (float) $data['salary_amount'];
+            $interviewRequired = $usePrevious
+                ? (bool) $rejectedItem->interview_required
+                : (bool) $data['interview_required'];
+            $contractType = ContractType::query()
+                ->where('type', $contractTypeValue)
+                ->where('is_active', true)
+                ->with(['benefits', 'terms', 'feeOverrides'])
+                ->first();
+
+            if ($contractType === null) {
+                throw ValidationException::withMessages([
+                    'contract_type' => [__('hiring.contract_type_inactive')],
+                ]);
+            }
+
+            $resolved = $this->contracts->resolve($contractType, $talent, $workspace, $salary);
+            if ($usePrevious && (int) $talent->expected_currency_id !== (int) $rejectedItem->latestOffer->currency_id) {
+                throw ValidationException::withMessages([
+                    'use_previous_offer' => [__('hiring.replacement_currency_mismatch')],
+                ]);
+            }
+            $offerTerms = $usePrevious
+                ? [
+                    'salary_amount' => $rejectedItem->latestOffer->salary_amount,
+                    'currency_id' => $rejectedItem->latestOffer->currency_id,
+                    'work_type' => $rejectedItem->latestOffer->work_type,
+                    'work_mode' => $rejectedItem->latestOffer->work_mode,
+                    'work_start_day' => $rejectedItem->latestOffer->work_start_day,
+                    'work_end_day' => $rejectedItem->latestOffer->work_end_day,
+                    'work_start_time' => $rejectedItem->latestOffer->work_start_time,
+                    'work_end_time' => $rejectedItem->latestOffer->work_end_time,
+                    'hybrid_work_days' => $rejectedItem->latestOffer->hybrid_work_days,
+                    'work_hours' => $rejectedItem->latestOffer->work_hours,
+                    'notice_period_days' => $rejectedItem->latestOffer->notice_period_days,
+                    'work_location' => $rejectedItem->latestOffer->work_location,
+                    'work_latitude' => $rejectedItem->latestOffer->work_latitude,
+                    'work_longitude' => $rejectedItem->latestOffer->work_longitude,
+                ]
+                : $resolved['offer'];
+            $newItem = $rejectedItem->hiringRequest->items()->create([
+                'talent_id' => $talent->id,
+                'job_title_id' => $talent->job_title_id,
+                'contract_type' => HiringContractTypeEnum::from($contractTypeValue),
+                'contract_type_id' => $usePrevious ? $rejectedItem->contract_type_id : $resolved['contract_type_id'],
+                'contract_configuration_snapshot' => $usePrevious
+                    ? $rejectedItem->contract_configuration_snapshot
+                    : $resolved['snapshot'],
+                'interview_required' => $interviewRequired,
+                'status' => HiringRequestItemStatusEnum::OFFER,
+            ]);
+            $sentAt = now();
+            $offer = $newItem->offers()->create([
+                ...$offerTerms,
+                'proposed_by' => HiringOfferPartyEnum::CLIENT,
+                'status' => HiringOfferStatusEnum::PENDING,
+                'sent_at' => $sentAt,
+                'response_due_at' => $sentAt->copy()->addHours($this->settings->offerResponseHours()),
+            ]);
+            $this->events->record($newItem, $user, 'offer_sent', [
+                'offer_id' => $offer->id,
+                'replacement_of_item_id' => $rejectedItem->id,
+                'use_previous_offer' => $usePrevious,
+                'proposed_by' => HiringOfferPartyEnum::CLIENT->value,
+                'response_due_at' => $offer->response_due_at,
+            ]);
+
+            return $newItem->load([
+                'hiringRequest.workspace.media',
+                'hiringRequest.workspace.industries.translations',
+                'hiringRequest.workspace.city.translations',
+                'hiringRequest.workspace.country.translations',
+                'talent.jobTitle', 'talent.user', 'jobTitle', 'contractType',
+                'latestOffer.currency.translations', 'latestOffer.sentByAdmin.user',
+                'offers.currency.translations', 'offers.sentByAdmin.user', 'interview', 'events.actor',
+            ]);
+        });
+    }
+
+    private function eligibleReplacementTalent(
+        Workspace $workspace,
+        HiringRequestItem $rejectedItem,
+        int $talentId,
+    ): Talent {
+        return Talent::query()
+            ->whereKey($talentId)
+            ->whereKeyNot($rejectedItem->talent_id)
+            ->where('job_title_id', $rejectedItem->job_title_id)
+            ->where('is_profile_active', true)
+            ->whereHas('user', fn (Builder $query) => $query->where('is_active', true))
+            ->whereHas('applications', fn (Builder $query) => $query->where('status', TalentApplicationStatusEnum::ACCEPTED->value))
+            ->whereDoesntHave('blacklistEntries', fn (Builder $query) => $query->whereNull('removed_at'))
+            ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
+                ->whereHas('hiringRequest', fn (Builder $request) => $request
+                    ->where('workspace_id', $workspace->id)
+                    ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])))
+            ->with(['jobTitle', 'expectedCurrency', 'professionalField'])
+            ->firstOrFail();
     }
 
     private function selectedEligibleTalents(Workspace $workspace, array $talentIds)

@@ -46,6 +46,14 @@ class WorkspaceTalentSelectionController extends Controller
         return ApiResponse::success($data);
     }
 
+    /**
+     * Add Talent to Squad
+     *
+     * @response 201 {"success":true,"message":"Talent added to the squad successfully.","data":{"id":22,"talent_code":"QDR-AB12CD34","notice_period_days":30,"is_selected":true,"available_actions":["view_profile","remove_from_squad"]}}
+     * @response 422 scenario="Already selected" {"success":false,"message":"The given data was invalid.","errors":{"talent_id":["This talent is already selected."]}}
+     * @response 403 scenario="Missing manage permission" {"success":false,"message":"You do not have permission to perform this action."}
+     * @response 404 scenario="Talent unavailable" {"success":false,"message":"The requested resource was not found."}
+     */
     public function store(
         StoreWorkspaceTalentSelectionRequest $request,
         Workspace $workspace,
