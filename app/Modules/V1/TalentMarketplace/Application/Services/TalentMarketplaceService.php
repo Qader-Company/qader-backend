@@ -149,10 +149,6 @@ class TalentMarketplaceService
         $query = $this->availableQuery($workspace)
             ->whereKeyNot($item->talent_id)
             ->where('job_title_id', $item->job_title_id)
-            ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
-                ->whereHas('hiringRequest', fn (Builder $request) => $request
-                    ->where('workspace_id', $workspace->id)
-                    ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])))
             ->with(self::CARD_RELATIONS);
 
         if ($skillIds !== []) {
@@ -325,7 +321,14 @@ class TalentMarketplaceService
             ->whereHas('applications', fn (Builder $query) => $query
                 ->where('status', TalentApplicationStatusEnum::ACCEPTED->value))
             ->whereDoesntHave('blacklistEntries', fn (Builder $query) => $query
-                ->whereNull('removed_at'));
+                ->whereNull('removed_at'))
+            ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
+                ->whereHas('hiringRequest', fn (Builder $request) => $request
+                    ->whereIn('status', [
+                        HiringRequestStatusEnum::PENDING->value,
+                        HiringRequestStatusEnum::ACTIVE->value,
+                        HiringRequestStatusEnum::COMPLETED->value,
+                    ])));
     }
 
     private function availableQuery(Workspace $workspace): Builder

@@ -10,6 +10,9 @@ use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Currencies\Application\Services\DisplayExchangeRateSyncService;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
+use App\Modules\V1\HiringRequests\Domain\Models\HiringRequest;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestStatusEnum;
 use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
@@ -144,6 +147,46 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             ->assertJsonMissingPath('data.first_name')
             ->assertJsonMissingPath('data.phone_number')
             ->assertJsonMissingPath('data.cv');
+    }
+
+    public function test_marketplace_excludes_talents_in_pending_active_or_completed_hiring_requests(): void
+    {
+        $pending = $this->talent('pending-hiring@example.test', true, true);
+        $active = $this->talent('active-hiring@example.test', true, true);
+        $completed = $this->talent('completed-hiring@example.test', true, true);
+        $cancelled = $this->talent('cancelled-hiring@example.test', true, true);
+        $available = $this->talent('available-hiring@example.test', true, true);
+        $memberId = WorkspaceMember::query()->where('workspace_id', $this->workspace->id)->value('id');
+
+        foreach ([
+            [$pending, HiringRequestStatusEnum::PENDING, HiringRequestItemStatusEnum::PENDING],
+            [$active, HiringRequestStatusEnum::ACTIVE, HiringRequestItemStatusEnum::OFFER],
+            [$completed, HiringRequestStatusEnum::COMPLETED, HiringRequestItemStatusEnum::COMPLETED],
+            [$cancelled, HiringRequestStatusEnum::CANCELLED, HiringRequestItemStatusEnum::CANCELLED],
+        ] as [$talent, $requestStatus, $itemStatus]) {
+            $request = HiringRequest::query()->create([
+                'workspace_id' => $this->workspace->id,
+                'created_by_member_id' => $memberId,
+                'status' => $requestStatus,
+            ]);
+            $request->items()->create([
+                'talent_id' => $talent->id,
+                'job_title_id' => $talent->job_title_id,
+                'contract_type' => 'managed',
+                'interview_required' => true,
+                'status' => $itemStatus,
+            ]);
+        }
+
+        $ids = $this->getJson($this->marketplaceUrl())
+            ->assertOk()
+            ->json('data.data.*.id');
+
+        $this->assertNotContains($pending->id, $ids);
+        $this->assertNotContains($active->id, $ids);
+        $this->assertNotContains($completed->id, $ids);
+        $this->assertContains($cancelled->id, $ids);
+        $this->assertContains($available->id, $ids);
     }
 
     public function test_deactivated_talent_profile_is_hidden_from_marketplace(): void

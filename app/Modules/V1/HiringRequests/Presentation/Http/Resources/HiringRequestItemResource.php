@@ -20,9 +20,9 @@ class HiringRequestItemResource extends JsonResource
 
     public function toArray(Request $request): array
     {
-        $talent = $this->talent;
-        $user = $talent?->user;
         $isAdmin = $this->isAdminRequest($request);
+        $talent = $this->talent;
+        $user = $isAdmin ? $talent?->user : null;
         $isTalent = str_contains((string) $request->route()?->uri(), '/talent/');
         $workspace = $this->hiringRequest?->workspace;
         $offer = $this->latestOffer === null

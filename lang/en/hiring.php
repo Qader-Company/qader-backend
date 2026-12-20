@@ -19,7 +19,7 @@ return [
     'responsible_admin_only' => 'The assigned admin is responsible for starting this request.',
     'talent_not_selected' => 'One or more talents are no longer selected in this workspace.',
     'talent_not_eligible' => 'One or more talents are no longer eligible for hiring.',
-    'talent_has_active_request' => 'One or more talents already have an active hiring request in this workspace.',
+    'talent_has_active_request' => 'One or more talents are already linked to a pending, active, or completed hiring request.',
     'assignee_not_eligible' => 'The selected admin is inactive or cannot handle hiring requests.',
     'offer_accepted' => 'Offer accepted successfully.',
     'offer_rejected' => 'Offer rejected successfully.',

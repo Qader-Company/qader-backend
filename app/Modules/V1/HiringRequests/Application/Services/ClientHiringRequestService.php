@@ -103,7 +103,7 @@ class ClientHiringRequestService
                 'status' => HiringRequestStatusEnum::PENDING,
                 'submitted_at' => $submittedAt,
             ]);
-            $this->ensureNoActiveRequests($workspace, $request, $talentIds);
+            $this->ensureNoBlockingRequests($request, $talentIds);
 
             foreach ($data['items'] as $index => $dataItem) {
                 $talent = $talents->get($dataItem['talent_id']);
@@ -177,7 +177,7 @@ class ClientHiringRequestService
                 ]);
             }
 
-            $talent = $this->eligibleReplacementTalent($workspace, $rejectedItem, (int) $data['talent_id']);
+            $talent = $this->eligibleReplacementTalent($rejectedItem, (int) $data['talent_id']);
             $usePrevious = (bool) $data['use_previous_offer'];
             $contractTypeValue = $usePrevious
                 ? $rejectedItem->contract_type->value
@@ -264,7 +264,6 @@ class ClientHiringRequestService
     }
 
     private function eligibleReplacementTalent(
-        Workspace $workspace,
         HiringRequestItem $rejectedItem,
         int $talentId,
     ): Talent {
@@ -278,8 +277,11 @@ class ClientHiringRequestService
             ->whereDoesntHave('blacklistEntries', fn (Builder $query) => $query->whereNull('removed_at'))
             ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
                 ->whereHas('hiringRequest', fn (Builder $request) => $request
-                    ->where('workspace_id', $workspace->id)
-                    ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])))
+                    ->whereIn('status', [
+                        HiringRequestStatusEnum::PENDING->value,
+                        HiringRequestStatusEnum::ACTIVE->value,
+                        HiringRequestStatusEnum::COMPLETED->value,
+                    ])))
             ->with(['jobTitle', 'expectedCurrency', 'professionalField'])
             ->firstOrFail();
     }
@@ -301,6 +303,13 @@ class ClientHiringRequestService
             ->whereHas('user', fn (Builder $query) => $query->where('is_active', true))
             ->whereHas('applications', fn (Builder $query) => $query->where('status', TalentApplicationStatusEnum::ACCEPTED->value))
             ->whereDoesntHave('blacklistEntries', fn (Builder $query) => $query->whereNull('removed_at'))
+            ->whereDoesntHave('hiringRequestItems', fn (Builder $items) => $items
+                ->whereHas('hiringRequest', fn (Builder $request) => $request
+                    ->whereIn('status', [
+                        HiringRequestStatusEnum::PENDING->value,
+                        HiringRequestStatusEnum::ACTIVE->value,
+                        HiringRequestStatusEnum::COMPLETED->value,
+                    ])))
             ->get()
             ->keyBy('id');
         if ($talents->count() !== count(array_unique($talentIds))) {
@@ -327,14 +336,17 @@ class ClientHiringRequestService
         return $contractTypes;
     }
 
-    private function ensureNoActiveRequests(Workspace $workspace, HiringRequest $request, array $talentIds): void
+    private function ensureNoBlockingRequests(HiringRequest $request, array $talentIds): void
     {
         $exists = HiringRequestItem::query()
             ->whereIn('talent_id', $talentIds)
             ->where('hiring_request_id', '!=', $request->id)
             ->whereHas('hiringRequest', fn (Builder $query) => $query
-                ->where('workspace_id', $workspace->id)
-                ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value]))
+                ->whereIn('status', [
+                    HiringRequestStatusEnum::PENDING->value,
+                    HiringRequestStatusEnum::ACTIVE->value,
+                    HiringRequestStatusEnum::COMPLETED->value,
+                ]))
             ->lockForUpdate()
             ->exists();
 

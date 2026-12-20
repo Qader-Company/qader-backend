@@ -32,6 +32,7 @@ use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceTalentSelection;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -219,6 +220,23 @@ class HiringRequestFlowTest extends TestCase
         $this->getJson($this->clientUrl("/{$requestId}"))
             ->assertOk()
             ->assertJsonPath('data.progress', 100);
+    }
+
+    public function test_client_can_view_hiring_request_when_lazy_loading_is_disabled(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())
+            ->assertCreated()
+            ->json('data.id');
+
+        Model::preventLazyLoading();
+
+        try {
+            $this->getJson($this->clientUrl("/{$requestId}"))
+                ->assertOk()
+                ->assertJsonPath('data.id', $requestId);
+        } finally {
+            Model::preventLazyLoading(false);
+        }
     }
 
     public function test_client_hiring_request_list_can_be_filtered_by_creation_date(): void
