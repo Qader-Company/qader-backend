@@ -7,6 +7,7 @@ return [
     'contract_type_invalid_hours' => 'The selected contract type has invalid working hours.',
     'talent_salary_incomplete' => 'This talent does not have a complete expected salary range and currency.',
     'salary_outside_talent_range' => 'The offered salary must be within the talent expected salary range.',
+    'currency_conversion_unavailable' => 'The selected currency cannot be converted right now. Please try again later.',
     'draft_created' => 'Hiring request draft created successfully.',
     'draft_updated' => 'Hiring request draft updated successfully.',
     'submitted' => 'Hiring request submitted successfully.',

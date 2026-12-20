@@ -20,7 +20,7 @@ class TalentMarketplaceController extends Controller
     /**
      * List Talent Marketplace
      *
-     * Lists eligible talents. Send `display_currency_id` to add a converted display salary without changing the original salary.
+     * Lists eligible talents. Salaries are displayed in USD by default. Send `display_currency_id` to select another active display currency without changing the original salary.
      *
      * @response scenario="Display currency requested" {
      *   "success": true,
@@ -68,7 +68,7 @@ class TalentMarketplaceController extends Controller
     /**
      * Get Talent Marketplace Profile
      *
-     * `display_currency_id` is presentation-only. The original indicative salary is never replaced.
+     * `display_currency_id` is presentation-only and defaults to USD. The original indicative salary is never replaced.
      * When rates are unavailable, `display` is null and `conversion_unavailable` is true.
      */
     public function show(

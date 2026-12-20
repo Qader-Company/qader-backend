@@ -56,7 +56,7 @@ class ListTalentMarketplaceRequest extends FormRequest
     {
         return [
             'display_currency_id' => [
-                'description' => 'Optional active currency ID used only to display a converted indicative salary. Filtering and sorting continue to use currency_id.',
+                'description' => 'Optional active currency ID used only to display a converted indicative salary. Defaults to USD. Filtering and sorting continue to use currency_id.',
                 'example' => 2,
             ],
         ];

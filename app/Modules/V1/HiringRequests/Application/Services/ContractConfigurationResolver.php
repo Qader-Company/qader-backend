@@ -5,6 +5,8 @@ namespace App\Modules\V1\HiringRequests\Application\Services;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractTypeFeeOverride;
 use App\Modules\V1\ContractTypes\Domain\ValueObjects\ContractFeeTypeEnum;
+use App\Modules\V1\Currencies\Application\Services\DisplayCurrencyConverter;
+use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use BackedEnum;
@@ -12,12 +14,15 @@ use Illuminate\Validation\ValidationException;
 
 class ContractConfigurationResolver
 {
+    public function __construct(private readonly DisplayCurrencyConverter $currencyConverter) {}
+
     public function resolve(
         ContractType $contractType,
         Talent $talent,
         Workspace $workspace,
         float $salary,
         string $attributePrefix = '',
+        ?Currency $offerCurrency = null,
     ): array {
         if (! $contractType->is_active) {
             $this->fail($attributePrefix, 'contract_type', 'hiring.contract_type_inactive');
@@ -25,7 +30,21 @@ class ContractConfigurationResolver
         if ($talent->expected_salary_min === null || $talent->expected_salary_max === null || $talent->expected_currency_id === null) {
             $this->fail($attributePrefix, 'salary_amount', 'hiring.talent_salary_incomplete');
         }
-        if ($salary < (float) $talent->expected_salary_min || $salary > (float) $talent->expected_salary_max) {
+        $offerCurrency ??= $talent->expectedCurrency;
+        if ($offerCurrency === null) {
+            $this->fail($attributePrefix, 'currency_id', 'hiring.talent_salary_incomplete');
+        }
+
+        $range = $this->currencyConverter->convert(
+            $talent->expected_salary_min,
+            $talent->expected_salary_max,
+            $talent->expectedCurrency,
+            $offerCurrency,
+        );
+        if ($range['unavailable'] || $range['display'] === null) {
+            $this->fail($attributePrefix, 'currency_id', 'hiring.currency_conversion_unavailable');
+        }
+        if ($salary < $range['display']['minimum'] || $salary > $range['display']['maximum']) {
             $this->fail($attributePrefix, 'salary_amount', 'hiring.salary_outside_talent_range');
         }
 
@@ -65,7 +84,7 @@ class ContractConfigurationResolver
             'snapshot' => $snapshot,
             'offer' => [
                 'salary_amount' => $salary,
-                'currency_id' => $talent->expected_currency_id,
+                'currency_id' => $offerCurrency->id,
                 'work_type' => $this->value($contractType->work_type),
                 'work_mode' => $this->value($contractType->work_mode),
                 'work_start_day' => $this->value($contractType->work_start_day),

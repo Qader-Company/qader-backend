@@ -22,7 +22,7 @@ class DisplayMarketplaceCurrencyRequest extends FormRequest
     {
         return [
             'display_currency_id' => [
-                'description' => 'Active currency used only to convert salaries for display.',
+                'description' => 'Active currency used only to convert salaries for display. Defaults to USD.',
                 'example' => 1,
             ],
         ];

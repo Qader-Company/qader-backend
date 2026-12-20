@@ -39,6 +39,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class TalentMarketplaceService
 {
+    private const DEFAULT_DISPLAY_CURRENCY = 'USD';
+
     private const CARD_RELATIONS = [
         'jobTitle',
         'professionalField.translations',
@@ -201,12 +203,25 @@ class TalentMarketplaceService
             ClientPermissionEnum::MARKETPLACE_VIEW->value,
         );
 
+        $currencies = Currency::query()
+            ->where('is_active', true)
+            ->with('translations')
+            ->orderBy('code')
+            ->get();
+        $currencyOption = fn (Currency $item): array => [
+            'id' => $item->id,
+            'code' => $item->code,
+            'symbol' => $item->symbol,
+            'name' => $item->name,
+        ];
+        $defaultCurrency = $currencies->firstWhere('code', self::DEFAULT_DISPLAY_CURRENCY);
+
         return [
             'job_titles' => JobTitle::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (JobTitle $item): array => ['id' => $item->id, 'name' => $item->name])->values(),
             'seniority_levels' => EnumOptions::make(SeniorityLevelEnum::class, 'seniority_levels'),
-            'currencies' => Currency::query()->where('is_active', true)->with('translations')->orderBy('code')->get()
-                ->map(fn (Currency $item): array => ['id' => $item->id, 'code' => $item->code, 'symbol' => $item->symbol, 'name' => $item->name])->values(),
+            'currencies' => $currencies->map($currencyOption)->values(),
+            'default_display_currency' => $defaultCurrency === null ? null : $currencyOption($defaultCurrency),
             'skills' => Skill::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Skill $item): array => ['id' => $item->id, 'name' => $item->name])->values(),
             'tools' => Tool::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
@@ -452,7 +467,11 @@ class TalentMarketplaceService
     private function decorate($talents, bool $canManage, ?int $displayCurrencyId = null): void
     {
         $displayCurrency = $displayCurrencyId === null
-            ? null
+            ? Currency::query()
+                ->where('is_active', true)
+                ->where('code', self::DEFAULT_DISPLAY_CURRENCY)
+                ->with('translations')
+                ->first()
             : Currency::query()
                 ->where('is_active', true)
                 ->with('translations')

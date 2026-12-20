@@ -45,9 +45,11 @@ class MasterDataSeederTest extends TestCase
             $this->assertSame($count, DB::table($table)->count(), "{$table} seeder is not idempotent.");
         }
 
-        foreach (['USD', 'EGP', 'EUR', 'SAR', 'AED', 'GBP', 'QAR', 'KWD', 'BHD', 'OMR', 'JOD'] as $code) {
+        foreach (['USD', 'EGP', 'SAR'] as $code) {
             $this->assertDatabaseHas('currencies', ['code' => $code, 'is_active' => true]);
         }
+
+        $this->assertSame(3, DB::table('currencies')->where('is_active', true)->count());
 
         foreach (['QA', 'KW', 'BH', 'OM', 'JO'] as $code) {
             $this->assertDatabaseHas('countries', ['code' => $code, 'is_active' => true]);

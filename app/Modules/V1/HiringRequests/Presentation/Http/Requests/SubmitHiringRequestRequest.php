@@ -21,6 +21,7 @@ class SubmitHiringRequestRequest extends FormRequest
             'items.*.contract_type' => ['required', Rule::enum(HiringContractTypeEnum::class)],
             'items.*.interview_required' => ['required', 'boolean'],
             'items.*.salary_amount' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
+            'items.*.currency_id' => ['required', 'integer', Rule::exists('currencies', 'id')->where('is_active', true)],
         ];
     }
 
@@ -28,18 +29,20 @@ class SubmitHiringRequestRequest extends FormRequest
     {
         return [
             'items' => [
-                'description' => 'Talents to hire. The salary must be within each talent expected range. Contract defaults and the configured fixed fee are resolved by the backend.',
+                'description' => 'Talents to hire. Salary is submitted and stored in the selected active currency, and must be within the converted talent expected range. Contract defaults and the configured fixed fee are resolved by the backend.',
                 'example' => [[
                     'talent_id' => 12,
                     'contract_type' => HiringContractTypeEnum::MANAGED->value,
                     'interview_required' => true,
                     'salary_amount' => 25000,
+                    'currency_id' => 1,
                 ]],
             ],
             'items.*.talent_id' => ['example' => 12],
             'items.*.contract_type' => ['example' => HiringContractTypeEnum::MANAGED->value],
             'items.*.interview_required' => ['example' => true],
             'items.*.salary_amount' => ['example' => 25000],
+            'items.*.currency_id' => ['description' => 'The active currency selected in the marketplace.', 'example' => 1],
         ];
     }
 }

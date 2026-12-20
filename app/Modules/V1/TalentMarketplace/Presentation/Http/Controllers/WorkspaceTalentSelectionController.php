@@ -18,7 +18,7 @@ class WorkspaceTalentSelectionController extends Controller
     /**
      * List Selected Talents
      *
-     * Accepts the optional `display_currency_id` query parameter. Converted values are added under
+     * Uses USD by default and accepts the optional `display_currency_id` query parameter. Converted values are added under
      * `selections[].indicative_salary.display` without replacing the original salary.
      */
     public function index(

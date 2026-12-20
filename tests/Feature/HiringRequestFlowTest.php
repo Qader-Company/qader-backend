@@ -9,6 +9,7 @@ use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\Clients\Domain\Models\Client;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
+use App\Modules\V1\Currencies\Application\Services\DisplayExchangeRateSyncService;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\HiringRequests\Application\Contracts\HiringInterviewCalendarGatewayInterface;
 use App\Modules\V1\HiringRequests\Application\Services\HiringOfferExpirationService;
@@ -32,6 +33,8 @@ use App\Modules\V1\Workspaces\Domain\Models\WorkspaceTalentSelection;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
@@ -57,6 +60,11 @@ class HiringRequestFlowTest extends TestCase
 
         $this->withoutMiddleware(CheckApiKey::class);
         $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
+        DB::table('settings')->insert([
+            ['group' => 'hiring', 'name' => 'offer_response_duration_hours', 'payload' => json_encode(48), 'locked' => false],
+            ['group' => 'hiring', 'name' => 'post_interview_decision_duration_hours', 'payload' => json_encode(24), 'locked' => false],
+            ['group' => 'hiring', 'name' => 'talent_offer_no_response_limit', 'payload' => json_encode(2), 'locked' => false],
+        ]);
 
         $country = Country::query()->create([
             'code' => 'EG', 'is_active' => true,
@@ -165,6 +173,34 @@ class HiringRequestFlowTest extends TestCase
         $this->assertDatabaseHas('hiring_request_events', [
             'hiring_request_id' => $submitted['id'],
             'action' => 'submitted',
+        ]);
+    }
+
+    public function test_client_offer_is_stored_in_the_selected_marketplace_currency(): void
+    {
+        $sar = Currency::query()->create([
+            'code' => 'SAR', 'symbol' => '﷼', 'is_active' => true,
+            'en' => ['name' => 'Saudi Riyal'], 'ar' => ['name' => 'الريال السعودي'],
+        ]);
+        Cache::forever(DisplayExchangeRateSyncService::CACHE_KEY_PREFIX.'USD', [
+            'base' => 'USD',
+            'provider' => 'exchange_rate_api',
+            'effective_at' => '2026-12-20T00:00:00Z',
+            'fetched_at' => '2026-12-20T01:00:00Z',
+            'rates' => ['USD' => 1, 'SAR' => 3.75],
+        ]);
+        $body = $this->draftBody();
+        $body['items'][0]['salary_amount'] = 22500;
+        $body['items'][0]['currency_id'] = $sar->id;
+
+        $this->postJson($this->clientUrl(), $body)
+            ->assertCreated()
+            ->assertJsonPath('data.items.0.offer.salary_amount', '22500.0000')
+            ->assertJsonPath('data.items.0.offer.currency.code', 'SAR');
+
+        $this->assertDatabaseHas('hiring_offers', [
+            'salary_amount' => 22500,
+            'currency_id' => $sar->id,
         ]);
     }
 
@@ -1086,6 +1122,7 @@ class HiringRequestFlowTest extends TestCase
             'contract_type' => 'managed',
             'interview_required' => true,
             'salary_amount' => 6500,
+            'currency_id' => $this->currency->id,
         ]]];
     }
 

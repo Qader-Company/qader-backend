@@ -332,7 +332,12 @@ class ClientTalentMarketplaceFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.data.0.indicative_salary.minimum', 3000)
             ->assertJsonPath('data.data.0.indicative_salary.currency.code', 'USD')
-            ->assertJsonMissingPath('data.data.0.indicative_salary.display');
+            ->assertJsonPath('data.data.0.indicative_salary.display.minimum', 3000)
+            ->assertJsonPath('data.data.0.indicative_salary.display.currency.code', 'USD');
+
+        $this->getJson($this->marketplaceUrl('/filters'))
+            ->assertOk()
+            ->assertJsonPath('data.default_display_currency.code', 'USD');
 
         $this->getJson($this->marketplaceUrl().'?display_currency_id='.$sar->id)
             ->assertOk()

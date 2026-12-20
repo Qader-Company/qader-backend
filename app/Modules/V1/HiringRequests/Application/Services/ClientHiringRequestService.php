@@ -5,6 +5,7 @@ namespace App\Modules\V1\HiringRequests\Application\Services;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceAccessService;
 use App\Modules\V1\AccessControl\Domain\ValueObjects\ClientPermissionEnum;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
+use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequest;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringContractTypeEnum;
@@ -90,6 +91,11 @@ class ClientHiringRequestService
                 ->get();
             $talents = $this->selectedEligibleTalents($workspace, $talentIds);
             $contractTypes = $this->activeContractTypes($data['items']);
+            $currencies = Currency::query()
+                ->where('is_active', true)
+                ->whereIn('id', collect($data['items'])->pluck('currency_id')->unique())
+                ->get()
+                ->keyBy('id');
             $submittedAt = now();
             $request = HiringRequest::query()->create([
                 'workspace_id' => $workspace->id,
@@ -108,6 +114,7 @@ class ClientHiringRequestService
                     $workspace,
                     (float) $dataItem['salary_amount'],
                     "items.{$index}",
+                    $currencies->get($dataItem['currency_id']),
                 );
                 $item = $request->items()->create([
                     'talent_id' => $talent->id,
