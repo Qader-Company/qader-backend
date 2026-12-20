@@ -122,7 +122,9 @@ class NotificationReminderService
     {
         $items = HiringRequestItem::query()
             ->where('status', HiringRequestItemStatusEnum::INTERVIEW->value)
-            ->whereNull('client_decision')
+            ->where(function ($query): void {
+                $query->whereNull('client_decision')->orWhereNull('talent_decision');
+            })
             ->whereBetween('decision_due_at', [now(), $this->beforeLimit()])
             ->with(self::ITEM_RELATIONS)
             ->get();
@@ -132,7 +134,14 @@ class NotificationReminderService
             if (! $this->claim("hiring_decision:{$item->id}:before:{$item->decision_due_at->timestamp}")) {
                 continue;
             }
-            $this->sendToHiringParties($item, 'hiring_decision_deadline_reminder', ['client']);
+            $parties = [];
+            if ($item->client_decision === null) {
+                $parties[] = 'client';
+            }
+            if ($item->talent_decision === null) {
+                $parties[] = 'talent';
+            }
+            $this->sendToHiringParties($item, 'hiring_decision_deadline_reminder', $parties);
             $sent++;
         }
 

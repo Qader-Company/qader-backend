@@ -10,6 +10,7 @@ Route::controller(TalentHiringController::class)->group(function (): void {
     Route::post('hiring-offers/{item}/accept', 'accept')->whereNumber('item');
     Route::post('hiring-offers/{item}/reject', 'reject')->whereNumber('item');
     Route::post('hiring-offers/{item}/counter', 'counter')->whereNumber('item');
+    Route::post('hiring-request-items/{item}/decision', 'decision')->whereNumber('item');
     Route::get('hiring-interviews/{interview}', 'interview')->whereNumber('interview');
     Route::post('hiring-interviews/{interview}/accept-schedule', 'acceptInterviewSchedule')->whereNumber('interview');
     Route::post('hiring-interviews/{interview}/request-schedule-change', 'requestInterviewScheduleChange')->whereNumber('interview');

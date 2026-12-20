@@ -289,16 +289,19 @@ flowchart TD
 - كشف التعارض يطبق على `starts_at` و`ends_at` الجديدين قبل إرسالهما، مع مراعاة Client وTalent وأي مشارك مطلوب حضوره حسب البيانات المتاحة.
 - في S06 ممثل Client الذي يفحص تعارضه ويرسل له Calendar invitation هو `created_by_member_id` الخاص بالطلب، بالإضافة إلى Talent. الأدمن المسؤول منسق للعملية ولا يعتبر Attendee إلا إذا أضيف مستقبلًا بقرار صريح.
 
-### 5.3 قرار العميل بعد المقابلة
+### 5.3 قرار الطرفين بعد المقابلة
 
-لن ننشئ جدول `hiring_request_item_decisions`. طبقًا لشاشة `interview-completed-decision` في Figma، العميل وحده يتخذ قرار ما بعد المقابلة، وتحفظ حالته مباشرة داخل `hiring_request_items`:
+لن ننشئ جدول `hiring_request_item_decisions`. طبقًا لشاشة `Party Decisions` المحدثة في Figma، يحفظ قرار كل طرف مباشرة داخل `hiring_request_items`:
 
 - `client_decision`: `proceed`, `reject` أو`null`.
 - `client_decision_reason`: سبب اختياري.
 - `client_decided_at`: وقت القرار.
-- `decision_due_at`: Deadline رد العميل بعد اكتمال المقابلة.
+- `talent_decision`: `proceed`, `reject` أو`null`.
+- `talent_decision_reason`: سبب اختياري.
+- `talent_decided_at`: وقت القرار.
+- `decision_due_at`: Deadline رد الطرفين بعد اكتمال المقابلة.
 
-قرار العميل ينقل العنصر مباشرة إلى `accepted` عند `proceed` أو`rejected` عند `reject`. لا يوجد Action للموهبة بعد المقابلة، ولا يستطيع العميل سحب القرار بعد إرساله. يظل الأدمن المسؤول قادرًا على تصحيح قرار العميل بالنيابة عند الضرورة، مع حفظ التصحيح في `hiring_request_events`.
+يظل العنصر في `interview` بعد موافقة طرف واحد. ينتقل إلى `accepted` فقط بعد اختيار الطرفين `proceed`، وينتقل إلى `rejected` فور اختيار أي طرف `reject`. لا يستطيع الطرفان تعديل القرار بعد إرساله، بينما يستطيع الأدمن المسؤول تسجيل قرار أي طرف أو سحبه بالنيابة، مع حفظ `party` والتغيير في `hiring_request_events`.
 
 ### 5.4 Hold / Resume / Cancel
 
@@ -351,6 +354,7 @@ flowchart TD
 - `POST /api/v1/talent/hiring-interviews/{interview}/accept-schedule`
 - `POST /api/v1/talent/hiring-interviews/{interview}/request-schedule-change`
 - `POST /api/v1/talent/hiring-interviews/{interview}/apologize`
+- `POST /api/v1/talent/hiring-request-items/{item}/decision`
 
 ### 6.2 Client داخل Workspace
 
@@ -372,14 +376,14 @@ flowchart TD
 - `POST /api/v1/admin/hiring-requests/items/{item}/interview/confirm`
 - `POST /api/v1/admin/hiring-requests/items/{item}/interview/start`
 - `POST /api/v1/admin/hiring-requests/items/{item}/interview/complete`
-- `POST /api/v1/admin/hiring-requests/items/{item}/decision-on-behalf` لتسجيل قرار العميل فقط
-- `DELETE /api/v1/admin/hiring-requests/items/{item}/decision-on-behalf`
+- `POST /api/v1/admin/hiring-requests/items/{item}/decision-on-behalf` لتسجيل قرار `client` أو`talent`
+- `DELETE /api/v1/admin/hiring-requests/items/{item}/decision-on-behalf` لسحب قرار الطرف المحدد
 - `POST /api/v1/admin/hiring-requests/items/{item}/hold`
 - `POST /api/v1/admin/hiring-requests/items/{item}/resume`
 - `POST /api/v1/admin/hiring-requests/items/{item}/cancel`
 - كل Action يرجع داخل `available_actions` بنفس اسمه الفعلي في الـroute.
 
-> نحافظ على Endpoints المرتبطة الصحيحة. أزيلت Endpoints قرار الموهبة وقرار سحب العميل بعد مراجعة Figma لأنها لم تكن جزءًا من الفلو المعتمد.
+> أعيد قرار الموهبة بعد تحديث Figma وإظهار بطاقتي `Client Decision` و`Talent Decision` في شاشة `Party Decisions`.
 
 ## 7. القرارات المعتمدة قبل التنفيذ
 

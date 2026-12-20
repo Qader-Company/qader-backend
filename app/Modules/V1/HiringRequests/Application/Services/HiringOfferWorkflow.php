@@ -13,7 +13,6 @@ use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Users\Domain\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -98,16 +97,7 @@ class HiringOfferWorkflow
                 'responded_at' => now(),
             ]);
             $counter = $item->offers()->create([
-                ...Arr::only($terms, [
-                    'salary_amount', 'currency_id', 'work_type', 'work_mode',
-                    'work_start_day', 'work_end_day', 'hybrid_work_days',
-                    'work_start_time', 'work_end_time', 'work_hours',
-                    'notice_period_days', 'work_location',
-                ]),
-                'work_start_time' => $terms['work_start_time'] ?? $offer->work_start_time,
-                'work_end_time' => $terms['work_end_time'] ?? $offer->work_end_time,
-                'notice_period_days' => $terms['notice_period_days'] ?? $talent->notice_period_days,
-                'work_location' => $terms['work_location'] ?? $this->workspaceLocation($item),
+                ...$this->revisedSalaryTerms($offer, $terms['salary_amount']),
                 'proposed_by' => HiringOfferPartyEnum::TALENT,
                 'status' => HiringOfferStatusEnum::PENDING,
                 'sent_at' => now(),
@@ -143,16 +133,7 @@ class HiringOfferWorkflow
             }
             $sentAt = now();
             $offer = $item->offers()->create([
-                ...Arr::only($terms, [
-                    'salary_amount', 'currency_id', 'work_type', 'work_mode',
-                    'work_start_day', 'work_end_day', 'hybrid_work_days',
-                    'work_start_time', 'work_end_time', 'work_hours',
-                    'notice_period_days', 'work_location',
-                ]),
-                'work_start_time' => $terms['work_start_time'] ?? $latest->work_start_time,
-                'work_end_time' => $terms['work_end_time'] ?? $latest->work_end_time,
-                'notice_period_days' => $terms['notice_period_days'] ?? $item->talent->notice_period_days,
-                'work_location' => $terms['work_location'] ?? $this->workspaceLocation($item),
+                ...$this->revisedSalaryTerms($latest, $terms['salary_amount']),
                 'proposed_by' => HiringOfferPartyEnum::CLIENT,
                 'sent_by_admin_id' => $admin->id,
                 'status' => HiringOfferStatusEnum::PENDING,
@@ -277,6 +258,26 @@ class HiringOfferWorkflow
             : HiringRequestItemStatusEnum::ACCEPTED]);
     }
 
+    private function revisedSalaryTerms(HiringOffer $offer, string|int|float $salary): array
+    {
+        return [
+            'salary_amount' => $salary,
+            'currency_id' => $offer->currency_id,
+            'work_type' => $offer->work_type,
+            'work_mode' => $offer->work_mode,
+            'work_start_day' => $offer->work_start_day,
+            'work_end_day' => $offer->work_end_day,
+            'work_start_time' => $offer->work_start_time,
+            'work_end_time' => $offer->work_end_time,
+            'hybrid_work_days' => $offer->hybrid_work_days,
+            'work_hours' => $offer->work_hours,
+            'notice_period_days' => $offer->notice_period_days,
+            'work_location' => $offer->work_location,
+            'work_latitude' => $offer->work_latitude,
+            'work_longitude' => $offer->work_longitude,
+        ];
+    }
+
     private function ensureTalentCanRespond(HiringRequestItem $item, HiringOffer $offer): void
     {
         $this->expiration->expire($offer->id);
@@ -314,12 +315,5 @@ class HiringOfferWorkflow
     private function talent(User $user): Talent
     {
         return $user->talent()->firstOrFail();
-    }
-
-    private function workspaceLocation(HiringRequestItem $item): ?string
-    {
-        $workspace = $item->hiringRequest->workspace;
-
-        return collect([$workspace->city?->name, $workspace->country?->name])->filter()->implode(', ') ?: null;
     }
 }

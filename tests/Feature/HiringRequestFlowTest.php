@@ -61,11 +61,16 @@ class HiringRequestFlowTest extends TestCase
 
         $this->withoutMiddleware(CheckApiKey::class);
         $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
-        DB::table('settings')->insert([
-            ['group' => 'hiring', 'name' => 'offer_response_duration_hours', 'payload' => json_encode(48), 'locked' => false],
-            ['group' => 'hiring', 'name' => 'post_interview_decision_duration_hours', 'payload' => json_encode(24), 'locked' => false],
-            ['group' => 'hiring', 'name' => 'talent_offer_no_response_limit', 'payload' => json_encode(2), 'locked' => false],
-        ]);
+        foreach ([
+            'offer_response_duration_hours' => 48,
+            'post_interview_decision_duration_hours' => 24,
+            'talent_offer_no_response_limit' => 2,
+        ] as $name => $value) {
+            DB::table('settings')->updateOrInsert(
+                ['group' => 'hiring', 'name' => $name],
+                ['payload' => json_encode($value), 'locked' => false],
+            );
+        }
 
         $country = Country::query()->create([
             'code' => 'EG', 'is_active' => true,
@@ -215,7 +220,9 @@ class HiringRequestFlowTest extends TestCase
         $this->getJson($this->clientUrl())
             ->assertOk()
             ->assertJsonPath('data.requests.0.items_count', 1)
-            ->assertJsonPath('data.requests.0.progress', 100);
+            ->assertJsonPath('data.requests.0.progress', 100)
+            ->assertJsonPath('data.requests.0.totals_by_currency.0.currency', 'USD')
+            ->assertJsonPath('data.requests.0.totals_by_currency.0.amount', '6500');
 
         $this->getJson($this->clientUrl("/{$requestId}"))
             ->assertOk()
@@ -358,12 +365,6 @@ class HiringRequestFlowTest extends TestCase
         ])->assertConflict();
         $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
             'salary_amount' => 7000,
-            'currency_id' => $this->currency->id,
-            'work_type' => 'full_time',
-            'work_mode' => 'remote',
-            'work_start_day' => 'sunday',
-            'work_end_day' => 'thursday',
-            'work_hours' => 8,
         ])->assertConflict();
         $this->assertSame(1, HiringOffer::query()->where('request_item_id', $itemId)->count());
 
@@ -397,13 +398,52 @@ class HiringRequestFlowTest extends TestCase
 
         Sanctum::actingAs($this->owner, ['access', 'client']);
         $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-request-items/{$itemId}/decision", ['decision' => 'proceed'])
-            ->assertOk()->assertJsonPath('data.status', 'accepted');
+            ->assertOk()
+            ->assertJsonPath('data.status', 'interview')
+            ->assertJsonPath('data.client_decision', 'proceed')
+            ->assertJsonPath('data.talent_decision', null);
 
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->postJson("/api/v1/talent/hiring-request-items/{$itemId}/decision", ['decision' => 'proceed'])
-            ->assertNotFound();
-        $this->deleteJson("/api/v1/talent/hiring-request-items/{$itemId}/decision")
-            ->assertNotFound();
+            ->assertOk()
+            ->assertJsonPath('data.status', 'accepted')
+            ->assertJsonPath('data.client_decision', 'proceed')
+            ->assertJsonPath('data.talent_decision', 'proceed');
+
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $this->deleteJson("/api/v1/admin/hiring-requests/items/{$itemId}/decision-on-behalf", [
+            'party' => 'talent',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'interview')
+            ->assertJsonPath('data.talent_decision', null);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/decision-on-behalf", [
+            'party' => 'talent',
+            'decision' => 'reject',
+            'reason' => 'The talent declined after the interview.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.talent_decision', 'reject');
+        $this->deleteJson("/api/v1/admin/hiring-requests/items/{$itemId}/decision-on-behalf", [
+            'party' => 'talent',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'interview');
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/decision-on-behalf", [
+            'party' => 'talent',
+            'decision' => 'proceed',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'accepted')
+            ->assertJsonPath('data.talent_decision', 'proceed');
+
+        $this->assertDatabaseHas('hiring_request_items', [
+            'id' => $itemId,
+            'status' => 'accepted',
+            'client_decision' => 'proceed',
+            'talent_decision' => 'proceed',
+        ]);
     }
 
     public function test_calendar_outage_does_not_confirm_or_consume_a_hiring_interview(): void
@@ -462,12 +502,6 @@ class HiringRequestFlowTest extends TestCase
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $counterOfferId = $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
             'salary_amount' => 7000,
-            'currency_id' => $this->currency->id,
-            'work_type' => 'full_time',
-            'work_mode' => 'remote',
-            'work_start_day' => 'sunday',
-            'work_end_day' => 'thursday',
-            'work_hours' => 8,
         ])->assertOk()
             ->assertJsonPath('data.offer.proposed_by', 'talent')
             ->assertJsonPath('data.offer.status', 'pending')
@@ -496,6 +530,34 @@ class HiringRequestFlowTest extends TestCase
             'actor_user_id' => $admin->user_id,
             'action' => 'counter_offer_accepted',
         ]);
+    }
+
+    public function test_admin_salary_revision_keeps_all_previous_offer_terms(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('salary-revision-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
+            'salary_amount' => 6800,
+        ])->assertOk();
+
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/offers", [
+            'salary_amount' => 6700,
+            'currency_id' => 999999,
+            'work_mode' => 'hybrid',
+        ])->assertOk()
+            ->assertJsonPath('data.offer.salary_amount', '6700.0000')
+            ->assertJsonPath('data.offer.currency.id', $this->currency->id)
+            ->assertJsonPath('data.offer.work_mode', 'remote')
+            ->assertJsonPath('data.offer.notice_period_days', 30)
+            ->assertJsonPath('data.offer.proposed_by', 'client');
+
+        $this->assertSame(3, HiringOffer::query()->where('request_item_id', $itemId)->count());
     }
 
     public function test_two_expired_offers_disable_talent_without_closing_item(): void
@@ -683,7 +745,7 @@ class HiringRequestFlowTest extends TestCase
             ->assertJsonPath('data.active_hiring_processes.period', 'month');
     }
 
-    public function test_non_hybrid_counter_offer_accepts_empty_hybrid_work_days(): void
+    public function test_counter_offer_changes_salary_only_and_keeps_previous_terms(): void
     {
         $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
         $admin = $this->adminUser('remote-counter-admin@example.test');
@@ -694,17 +756,15 @@ class HiringRequestFlowTest extends TestCase
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/counter", [
             'salary_amount' => 6600,
-            'currency_id' => $this->currency->id,
-            'work_type' => 'full_time',
-            'work_mode' => 'remote',
-            'work_start_day' => 'sunday',
-            'work_end_day' => 'thursday',
-            'hybrid_work_days' => [],
-            'work_hours' => 8,
-            'notice_period_days' => 30,
+            'currency_id' => 999999,
+            'work_mode' => 'hybrid',
+            'notice_period_days' => 999,
         ])->assertOk()
+            ->assertJsonPath('data.offer.salary_amount', '6600.0000')
+            ->assertJsonPath('data.offer.currency.id', $this->currency->id)
             ->assertJsonPath('data.offer.work_mode', 'remote')
-            ->assertJsonPath('data.offer.hybrid_work_days', []);
+            ->assertJsonPath('data.offer.hybrid_work_days', null)
+            ->assertJsonPath('data.offer.notice_period_days', 30);
     }
 
     public function test_hold_and_rejection_return_actor_and_timestamp_without_invalid_hold_action(): void
@@ -903,12 +963,6 @@ class HiringRequestFlowTest extends TestCase
         $this->postJson($base.'/reject')->assertNotFound();
         $this->postJson($base.'/counter', [
             'salary_amount' => 6500,
-            'currency_id' => $this->currency->id,
-            'work_type' => 'full_time',
-            'work_mode' => 'remote',
-            'work_start_day' => 'sunday',
-            'work_end_day' => 'thursday',
-            'work_hours' => 8,
         ])->assertNotFound();
 
         $this->assertDatabaseHas('hiring_request_items', [

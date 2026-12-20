@@ -21,6 +21,15 @@ use Illuminate\Http\Request;
  */
 class ClientHiringRequestController extends Controller
 {
+    /**
+     * List Hiring Requests
+     *
+     * `totals_by_currency` contains the latest offered salaries grouped without combining different currencies.
+     *
+     * @responseField data.requests[].totals_by_currency array Latest offer totals grouped by currency.
+     * @responseField data.requests[].totals_by_currency[].currency string Three-letter currency code. Example: USD
+     * @responseField data.requests[].totals_by_currency[].amount string Total salary amount in that currency. Example: 5462
+     */
     public function index(ListClientHiringRequestsRequest $request, Workspace $workspace, ClientHiringRequestService $service): JsonResponse
     {
         $paginator = $service->paginate($request->user(), $workspace, $request->validated());

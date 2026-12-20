@@ -53,6 +53,14 @@ class ClientHiringWorkflowController extends Controller
         return $this->saveInterviewResponse($request, $workspace, $interview, $access, $workflow, HiringInterviewResponseEnum::APOLOGIZED);
     }
 
+    /**
+     * Submit Post-interview Decision
+     *
+     * The item remains in `interview` until both the client and talent choose `proceed`.
+     *
+     * @bodyParam decision string required Allowed values: proceed, reject. Example: proceed
+     * @bodyParam reason string Optional decision reason. Example: We would like to continue with this talent.
+     */
     public function decision(Request $request, Workspace $workspace, int $item, WorkspaceAccessService $access, HiringDecisionWorkflow $workflow): JsonResponse
     {
         $this->authorize($request, $workspace, $access, true);

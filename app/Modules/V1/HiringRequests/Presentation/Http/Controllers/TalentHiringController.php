@@ -5,20 +5,23 @@ namespace App\Modules\V1\HiringRequests\Presentation\Http\Controllers;
 use App\Facades\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Modules\V1\HiringRequests\Application\Services\HiringInterviewWorkflow;
+use App\Modules\V1\HiringRequests\Application\Services\HiringDecisionWorkflow;
 use App\Modules\V1\HiringRequests\Application\Services\HiringOfferWorkflow;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringDecisionEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringInterviewResponseEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferSortEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\ListTalentHiringOffersRequest;
+use App\Modules\V1\HiringRequests\Presentation\Http\Requests\NegotiateHiringOfferSalaryRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\RejectHiringOfferRequest;
-use App\Modules\V1\HiringRequests\Presentation\Http\Requests\SaveHiringOfferRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Requests\TalentInterviewReasonRequest;
 use App\Modules\V1\HiringRequests\Presentation\Http\Resources\HiringInterviewResource;
 use App\Modules\V1\HiringRequests\Presentation\Http\Resources\HiringRequestItemResource;
 use App\Support\ApiMetadata\EnumOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Knuckles\Scribe\Attributes\Response;
 use Knuckles\Scribe\Attributes\UrlParam;
 
@@ -111,9 +114,39 @@ class TalentHiringController extends Controller
     #[UrlParam('item', 'integer', 'Hiring request item ID, not the offer ID.', example: 7)]
     #[Response('{"success":true,"message":"Counter offer sent successfully.","data":{"id":7,"reference":"RI-2026-ZHPPYLQH","status":"offer","status_label":"Offer","interview_required":true,"company":{"id":1,"name":"Qader Technology","logo_url":null},"offer":{"id":11,"proposed_by":"talent","salary_amount":"27000.0000","currency":{"id":1,"code":"EGP","symbol":"E£","name":"Egyptian Pound"},"work_type":"full_time","work_mode":"hybrid","work_start_day":"sunday","work_end_day":"thursday","hybrid_work_days":["thursday"],"work_hours":"8","notice_period_days":30,"work_location":"Cairo, Egypt","status":"pending","status_label":"Pending","sent_at":"2026-11-18T09:00:00.000000Z","response_due_at":null,"is_overdue":false},"available_actions":["view"],"rejection_reason":null,"hold_reason":null,"cancellation_reason":null}}', 200, 'Counter offer sent')]
     #[Response('{"success":false,"message":"This offer can no longer be actioned."}', 409, 'Offer cannot be actioned')]
-    public function counter(SaveHiringOfferRequest $request, int $item, HiringOfferWorkflow $workflow): JsonResponse
+    public function counter(NegotiateHiringOfferSalaryRequest $request, int $item, HiringOfferWorkflow $workflow): JsonResponse
     {
         return ApiResponse::updated(new HiringRequestItemResource($workflow->talentCounter($request->user(), $item, $request->validated())), __('hiring.offer_countered'));
+    }
+
+    /**
+     * Submit Post-interview Decision
+     *
+     * The item is accepted only after both the talent and client choose `proceed`.
+     * A `reject` decision from either party rejects the item immediately.
+     *
+     * @bodyParam decision string required Allowed values: proceed, reject. Example: proceed
+     * @bodyParam reason string Optional decision reason. Example: I would like to continue with this opportunity.
+     * @response scenario="Waiting for client" {"success":true,"message":"Decision saved successfully.","data":{"id":7,"status":"interview","client_decision":null,"client_decision_reason":null,"client_decided_at":null,"talent_decision":"proceed","talent_decision_reason":"I would like to continue with this opportunity.","talent_decided_at":"2026-12-20T12:00:00.000000Z","decision_due_at":"2026-12-22T12:00:00.000000Z","available_actions":["view"]}}
+     * @response 409 scenario="Decision unavailable" {"success":false,"message":"This decision cannot be submitted in the current state."}
+     * @response 404 scenario="Item not found" {"success":false,"message":"api.not_found"}
+     */
+    public function decision(Request $request, int $item, HiringDecisionWorkflow $workflow): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', Rule::enum(HiringDecisionEnum::class)],
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return ApiResponse::updated(
+            new HiringRequestItemResource($workflow->submitAsTalent(
+                $request->user(),
+                $item,
+                HiringDecisionEnum::from($data['decision']),
+                $data['reason'] ?? null,
+            )),
+            __('hiring.decision_saved'),
+        );
     }
 
     #[UrlParam('interview', 'integer', 'Hiring interview ID.', example: 5)]

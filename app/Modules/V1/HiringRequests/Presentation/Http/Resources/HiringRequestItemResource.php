@@ -83,6 +83,9 @@ class HiringRequestItemResource extends JsonResource
             'client_decision' => $this->value($this->client_decision),
             'client_decision_reason' => $this->client_decision_reason,
             'client_decided_at' => $this->client_decided_at,
+            'talent_decision' => $this->value($this->talent_decision),
+            'talent_decision_reason' => $this->talent_decision_reason,
+            'talent_decided_at' => $this->talent_decided_at,
             'decision_due_at' => $this->decision_due_at,
             ...($isTalent ? [
                 'remaining_no_response_chances' => max(0, $noResponseLimit - $noResponseCount),
@@ -151,6 +154,9 @@ class HiringRequestItemResource extends JsonResource
                 && $this->latestOffer?->proposed_by === HiringOfferPartyEnum::CLIENT) {
                 array_push($actions, 'accept_offer', 'reject_offer', 'counter_offer');
             }
+            if ($this->decisionIsOpen() && $status === HiringRequestItemStatusEnum::INTERVIEW && $this->talent_decision === null) {
+                $actions[] = 'submit_decision';
+            }
 
             return $actions;
         }
@@ -165,7 +171,7 @@ class HiringRequestItemResource extends JsonResource
             if ($status === HiringRequestItemStatusEnum::ON_HOLD) {
                 array_push($actions, 'resume', 'cancel');
             }
-            if ($this->decision_due_at !== null && $status === HiringRequestItemStatusEnum::INTERVIEW && $this->client_decision === null) {
+            if ($this->decisionIsOpen() && $status === HiringRequestItemStatusEnum::INTERVIEW && $this->client_decision === null) {
                 $actions[] = 'submit_decision';
             }
 
@@ -251,6 +257,11 @@ class HiringRequestItemResource extends JsonResource
             && ($this->latestOffer?->status === HiringOfferStatusEnum::EXPIRED
                 || ($this->latestOffer?->status === HiringOfferStatusEnum::PENDING
                     && $this->latestOffer->response_due_at?->isPast() === true));
+    }
+
+    private function decisionIsOpen(): bool
+    {
+        return $this->decision_due_at !== null && now()->lte($this->decision_due_at);
     }
 
     private function event(string $action): mixed

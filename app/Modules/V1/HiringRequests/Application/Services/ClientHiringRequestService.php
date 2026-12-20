@@ -71,10 +71,28 @@ class ClientHiringRequestService
             ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
             ->latest()
             ->paginate((int) ($filters['per_page'] ?? 15));
+        $paginator->getCollection()->load('items.latestOffer.currency');
         $paginator->getCollection()->each(fn (HiringRequest $request) => $request
-            ->setAttribute('available_actions', ['view']));
+            ->setAttribute('totals_by_currency', $this->totalsByCurrency($request))
+            ->setAttribute('available_actions', ['view'])
+            ->unsetRelation('items'));
 
         return $paginator;
+    }
+
+    private function totalsByCurrency(HiringRequest $request): array
+    {
+        return $request->items
+            ->filter(fn (HiringRequestItem $item): bool => $item->latestOffer?->currency !== null)
+            ->groupBy(fn (HiringRequestItem $item): string => $item->latestOffer->currency->code)
+            ->map(fn ($currencyItems, string $code): array => [
+                'currency' => $code,
+                'amount' => (string) $currencyItems->sum(
+                    fn (HiringRequestItem $item): float => (float) $item->latestOffer->salary_amount,
+                ),
+            ])
+            ->values()
+            ->all();
     }
 
     public function submitDirect(User $user, Workspace $workspace, array $data): HiringRequest

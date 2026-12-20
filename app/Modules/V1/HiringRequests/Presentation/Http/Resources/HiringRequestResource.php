@@ -41,13 +41,13 @@ class HiringRequestResource extends JsonResource
                 ? (object) []
                 : $items->groupBy(fn ($item) => $item->status instanceof BackedEnum ? $item->status->value : $item->status)
                     ->map->count(),
-            'totals_by_currency' => $items->isEmpty() ? [] : $items
+            'totals_by_currency' => $this->totals_by_currency ?? ($items->isEmpty() ? [] : $items
                 ->filter(fn ($item) => $item->latestOffer?->currency !== null)
                 ->groupBy(fn ($item) => $item->latestOffer->currency->code)
                 ->map(fn ($currencyItems, string $code): array => [
                     'currency' => $code,
                     'amount' => (string) $currencyItems->sum(fn ($item) => (float) $item->latestOffer->salary_amount),
-                ])->values(),
+                ])->values()),
             'items' => HiringRequestItemResource::collection($this->whenLoaded('items')),
             'available_actions' => $this->available_actions ?? [],
             'activity' => $isAdmin && $this->relationLoaded('events')
