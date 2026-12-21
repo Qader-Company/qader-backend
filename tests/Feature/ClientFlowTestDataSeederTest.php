@@ -60,6 +60,7 @@ class ClientFlowTestDataSeederTest extends TestCase
         ]);
         $this->assertDatabaseHas('hiring_request_items', [
             'reference' => 'RI-QA-HIRED',
+            'talent_id' => $expertTalent->id,
             'status' => 'accepted',
         ]);
         $this->assertDatabaseHas('hiring_interviews', [
@@ -73,6 +74,6 @@ class ClientFlowTestDataSeederTest extends TestCase
         $this->assertSame(3, HiringRequest::query()->where('reference', 'like', 'HR-QA-%')->count());
         $this->assertSame(3, HiringRequestItem::query()->where('reference', 'like', 'RI-QA-%')->count());
         $this->assertSame(1, HiringInterview::query()->count());
-        $this->assertSame(4, User::query()->where('email', 'like', 'qa.client-flow.%')->count());
+        $this->assertSame(3, User::query()->where('email', 'like', 'qa.client-flow.%')->count());
     }
 }

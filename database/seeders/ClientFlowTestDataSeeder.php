@@ -70,7 +70,6 @@ class ClientFlowTestDataSeeder extends Seeder
                 true,
                 'talent@qader.test',
             );
-            $hiredTalent = $this->acceptedTalent('hired', $jobTitle, $currency, $admin);
             $interviewTalent = $this->acceptedTalent('confirmed-interview', $jobTitle, $currency, $admin);
             $rejectedTalent = $this->acceptedTalent('rejected', $jobTitle, $currency, $admin);
             $replacementTalent = $this->acceptedTalent('replacement', $jobTitle, $currency, $admin);
@@ -80,7 +79,7 @@ class ClientFlowTestDataSeeder extends Seeder
                 $workspace,
                 $member,
                 $admin,
-                $hiredTalent,
+                $expertTalent,
                 $currency,
                 $contractType,
             );
