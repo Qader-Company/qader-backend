@@ -62,7 +62,14 @@ class ClientFlowTestDataSeeder extends Seeder
             $contractType = ContractType::query()->where('type', HiringContractTypeEnum::MANAGED->value)->first();
             $member = $this->ownerMember($workspace);
 
-            $expertTalent = $this->acceptedTalent('expert-opinion', $jobTitle, $currency, $admin, true);
+            $expertTalent = $this->acceptedTalent(
+                'expert-opinion',
+                $jobTitle,
+                $currency,
+                $admin,
+                true,
+                'talent@qader.test',
+            );
             $hiredTalent = $this->acceptedTalent('hired', $jobTitle, $currency, $admin);
             $interviewTalent = $this->acceptedTalent('confirmed-interview', $jobTitle, $currency, $admin);
             $rejectedTalent = $this->acceptedTalent('rejected', $jobTitle, $currency, $admin);
@@ -143,17 +150,30 @@ class ClientFlowTestDataSeeder extends Seeder
         Currency $currency,
         Admin $admin,
         bool $withEvaluation = false,
+        ?string $existingEmail = null,
     ): Talent {
-        $user = User::query()->updateOrCreate([
-            'email' => "qa.client-flow.{$key}@qader.test",
-            'type' => PortalTypeEnum::TALENT,
-        ], [
-            'first_name' => 'QA',
-            'last_name' => Str::headline($key),
-            'password' => 'Password123!',
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
+        $user = $existingEmail === null
+            ? User::query()->updateOrCreate([
+                'email' => "qa.client-flow.{$key}@qader.test",
+                'type' => PortalTypeEnum::TALENT,
+            ], [
+                'first_name' => 'QA',
+                'last_name' => Str::headline($key),
+                'password' => 'Password123!',
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ])
+            : User::query()
+                ->where('email', $existingEmail)
+                ->where('type', PortalTypeEnum::TALENT)
+                ->firstOrFail();
+
+        if ($existingEmail !== null) {
+            $user->forceFill([
+                'is_active' => true,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ])->save();
+        }
 
         $talent = Talent::query()->updateOrCreate(['user_id' => $user->id], [
             'job_title_id' => $jobTitle->id,

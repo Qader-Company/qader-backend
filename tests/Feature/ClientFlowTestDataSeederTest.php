@@ -43,7 +43,7 @@ class ClientFlowTestDataSeederTest extends TestCase
         $this->seed(ClientFlowTestDataSeeder::class);
 
         $expertTalent = Talent::query()->whereHas('user', fn ($query) => $query
-            ->where('email', 'qa.client-flow.expert-opinion@qader.test'))
+            ->where('email', 'talent@qader.test'))
             ->firstOrFail();
 
         $this->assertDatabaseHas('payments', [
@@ -73,6 +73,6 @@ class ClientFlowTestDataSeederTest extends TestCase
         $this->assertSame(3, HiringRequest::query()->where('reference', 'like', 'HR-QA-%')->count());
         $this->assertSame(3, HiringRequestItem::query()->where('reference', 'like', 'RI-QA-%')->count());
         $this->assertSame(1, HiringInterview::query()->count());
-        $this->assertSame(5, User::query()->where('email', 'like', 'qa.client-flow.%')->count());
+        $this->assertSame(4, User::query()->where('email', 'like', 'qa.client-flow.%')->count());
     }
 }
