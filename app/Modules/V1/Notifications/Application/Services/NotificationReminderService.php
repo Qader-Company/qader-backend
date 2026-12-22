@@ -162,6 +162,7 @@ class NotificationReminderService
                 $recipient['workspace_id'],
                 null,
                 $item->hiring_request_id,
+                $item->id,
             );
         }
     }

@@ -215,7 +215,7 @@ class HiringRequestFlowTest extends TestCase
         $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
         $request = HiringRequest::query()->with('items')->findOrFail($requestId);
         $firstItem = $request->items->firstOrFail();
-        $firstItem->update(['status' => HiringRequestItemStatusEnum::COMPLETED]);
+        $firstItem->update(['status' => HiringRequestItemStatusEnum::ACCEPTED]);
 
         $this->getJson($this->clientUrl())
             ->assertOk()

@@ -72,6 +72,7 @@ class HiringNotificationHandler
                 $recipient['ids'], $type, $params, $translated,
                 $recipient['target_id'], $recipient['workspace_id'], $event->actor_user_id,
                 $request->id,
+                $event->request_item_id,
             );
         }
     }

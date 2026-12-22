@@ -10,6 +10,7 @@ use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
 use App\Modules\V1\Payments\Domain\Models\Payment;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Users\Domain\Models\User;
+use App\Modules\V1\Workspaces\Application\Services\WorkspaceService;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use Database\Seeders\ClientFlowTestDataSeeder;
 use Database\Seeders\DatabaseSeeder;
@@ -75,5 +76,15 @@ class ClientFlowTestDataSeederTest extends TestCase
         $this->assertSame(3, HiringRequestItem::query()->where('reference', 'like', 'RI-QA-%')->count());
         $this->assertSame(1, HiringInterview::query()->count());
         $this->assertSame(3, User::query()->where('email', 'like', 'qa.client-flow.%')->count());
+
+        $dashboard = app(WorkspaceService::class)->dashboard(
+            $owner->user,
+            Workspace::query()->findOrFail(3),
+        );
+        $this->assertSame(2, $dashboard['active_hiring_requests']);
+        $this->assertCount(3, $dashboard['recent_hiring_requests']);
+        $this->assertSame(100, collect($dashboard['recent_hiring_requests'])->firstWhere('reference', 'HR-QA-HIRED')['progress']);
+        $this->assertCount(1, $dashboard['team']);
+        $this->assertSame($expertTalent->id, $dashboard['team'][0]['talent']['id']);
     }
 }

@@ -60,6 +60,7 @@ class ClientHiringRequestService
             ->withCount([
                 'items',
                 'items as finalized_items_count' => fn (Builder $query) => $query->whereIn('status', [
+                    HiringRequestItemStatusEnum::ACCEPTED->value,
                     HiringRequestItemStatusEnum::REJECTED->value,
                     HiringRequestItemStatusEnum::CANCELLED->value,
                     HiringRequestItemStatusEnum::COMPLETED->value,

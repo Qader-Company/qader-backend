@@ -22,7 +22,7 @@ class PlatformNotification extends Notification implements ShouldQueue
     public array $backoff = [10, 30, 90];
 
     /**
-     * @param  array{type: string, title: string, body: string, params: array, translated_params?: array, target_id: ?int, workspace_id?: int, hiring_request_id?: int}  $payload
+     * @param  array{type: string, title: string, body: string, params: array, translated_params?: array, target_id: ?int, workspace_id?: int, hiring_request_id?: int, hiring_request_item_id?: int}  $payload
      */
     public function __construct(public readonly array $payload)
     {
@@ -59,6 +59,7 @@ class PlatformNotification extends Notification implements ShouldQueue
                 'target_id' => (string) ($this->payload['target_id'] ?? ''),
                 'workspace_id' => (string) ($this->payload['workspace_id'] ?? ''),
                 'hiring_request_id' => (string) ($this->payload['hiring_request_id'] ?? ''),
+                'hiring_request_item_id' => (string) ($this->payload['hiring_request_item_id'] ?? ''),
             ],
         ];
     }

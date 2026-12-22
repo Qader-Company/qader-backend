@@ -21,6 +21,7 @@ class NotificationResource extends JsonResource
             'body' => $message['body'],
             'target_id' => $data['target_id'] ?? null,
             'hiring_request_id' => $this->when(isset($data['hiring_request_id']), fn () => $data['hiring_request_id']),
+            'hiring_request_item_id' => $this->when(isset($data['hiring_request_item_id']), fn () => $data['hiring_request_item_id']),
             // Only client notifications carry a workspace (/client/{workspace}/notifications).
             'workspace_id' => $this->when(isset($data['workspace_id']), fn () => $data['workspace_id']),
             'read_at' => $this->read_at?->toIso8601String(),

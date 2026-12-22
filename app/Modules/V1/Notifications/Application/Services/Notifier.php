@@ -22,6 +22,7 @@ class Notifier
         ?int $workspaceId = null,
         ?int $exceptUserId = null,
         ?int $hiringRequestId = null,
+        ?int $hiringRequestItemId = null,
     ): void {
         $ids = collect($userIds)->filter()->map(fn ($id): int => (int) $id)
             ->reject(fn (int $id): bool => $id === $exceptUserId)
@@ -47,6 +48,7 @@ class Notifier
             // Only client notifications are workspace-scoped (/client/{workspace}/notifications).
             ...($workspaceId === null ? [] : ['workspace_id' => $workspaceId]),
             ...($hiringRequestId === null ? [] : ['hiring_request_id' => $hiringRequestId]),
+            ...($hiringRequestItemId === null ? [] : ['hiring_request_item_id' => $hiringRequestItemId]),
         ]));
     }
 }

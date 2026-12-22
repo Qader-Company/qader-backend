@@ -41,10 +41,10 @@ Endpoints:
 
 الـresponse: `data.notifications` و`data.meta`. و`GET .../notifications/types` يرجع `data.types`: كل الأنواع الممكنة لهذه البوابة `[{value, label}]`.
 
-كل إشعار يرجع: `id`, `type`, `title`, `body` (مترجمة), `target_id`, `workspace_id` (للعميل فقط), `read_at`, `created_at`.
+كل إشعار يرجع: `id`, `type`, `title`, `body` (مترجمة), `target_id`, `workspace_id` (للعميل فقط), `hiring_request_id` و`hiring_request_item_id` عند ارتباطه بعنصر تعيين، `read_at`, `created_at`.
 
 ### FCM
-`notification.title/body` مترجمة بلغة المستخدم، و`data`: `notification_id`, `type`, `target_id`, `workspace_id` (فارغ لغير العميل) — كلها strings.
+`notification.title/body` مترجمة بلغة المستخدم، و`data`: `notification_id`, `type`, `target_id`, `workspace_id` (فارغ لغير العميل), `hiring_request_id`, `hiring_request_item_id` — كلها strings.
 
 ## 3. التصميم
 

@@ -5,10 +5,16 @@ namespace App\Modules\V1\Workspaces\Application\Services;
 use App\Modules\V1\AccessControl\Application\Services\WorkspaceAccessService;
 use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\Clients\Domain\Models\Client;
+use App\Modules\V1\HiringRequests\Domain\Models\HiringRequest;
+use App\Modules\V1\HiringRequests\Domain\Models\HiringRequestItem;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
+use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestStatusEnum;
+use App\Modules\V1\HiringRequests\Presentation\Http\Resources\HiredTalentResource;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use App\Modules\V1\Workspaces\Domain\ValueObjects\WorkspaceMemberStatusEnum;
+use App\Support\ApiMetadata\EnumLabel;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
@@ -121,7 +127,66 @@ class WorkspaceService
     {
         $this->access->authorize($user, $workspace, 'client.dashboard.view');
 
-        return ['workspace_id' => $workspace->id, 'team_members' => $workspace->members()->where('status', 'active')->count(), 'active_hiring_requests' => 0, 'active_contracts' => 0, 'active_projects' => 0, 'recent_hiring_requests' => [], 'team' => [], 'projects' => []];
+        $activeHiringRequests = $workspace->hiringRequests()
+            ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])
+            ->count();
+        $recentHiringRequests = $workspace->hiringRequests()
+            ->with('items')
+            ->withCount('items')
+            ->latest()
+            ->limit(5)
+            ->get()
+            ->map(fn (HiringRequest $request): array => [
+                'id' => $request->id,
+                'reference' => $request->reference,
+                'status' => $request->status->value,
+                'status_label' => EnumLabel::for($request->status, 'hiring_request_statuses'),
+                'items_count' => (int) $request->items_count,
+                'progress' => $this->hiringProgress($request),
+                'created_at' => $request->created_at,
+            ])->values();
+
+        $team = HiringRequestItem::query()
+            ->where('status', HiringRequestItemStatusEnum::ACCEPTED->value)
+            ->whereHas('hiringRequest', fn ($query) => $query
+                ->where('workspace_id', $workspace->id)
+                ->where('status', HiringRequestStatusEnum::COMPLETED->value)
+                ->whereHas('completedEvent'))
+            ->with([
+                'talent.user',
+                'talent.residenceCountry.translations',
+                'talent.residenceCity.translations',
+                'jobTitle',
+                'latestOffer.currency.translations',
+                'hiringRequest.workspace',
+                'hiringRequest.completedEvent.actor',
+            ])
+            ->latest()
+            ->limit(4)
+            ->get();
+
+        return [
+            'workspace_id' => $workspace->id,
+            'team_members' => $workspace->members()->where('status', WorkspaceMemberStatusEnum::ACTIVE->value)->count(),
+            'active_hiring_requests' => $activeHiringRequests,
+            'active_contracts' => $team->count(),
+            'active_projects' => 0,
+            'recent_hiring_requests' => $recentHiringRequests,
+            'team' => $team->map(fn (HiringRequestItem $item): array => (new HiredTalentResource($item))->resolve())->values(),
+            'projects' => [],
+        ];
+    }
+
+    private function hiringProgress(HiringRequest $request): int
+    {
+        $total = $request->items->count();
+        if ($total === 0) {
+            return 0;
+        }
+
+        return (int) round(($request->items->filter(
+            fn (HiringRequestItem $item): bool => $item->status->isFinal(),
+        )->count() / $total) * 100);
     }
 
     private function client(User $user): Client

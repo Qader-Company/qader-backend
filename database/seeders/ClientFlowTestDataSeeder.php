@@ -2,8 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Modules\V1\AccessControl\Domain\Models\WorkspaceRole;
 use App\Modules\V1\Admins\Domain\Models\Admin;
+use App\Modules\V1\Cities\Domain\Models\City;
 use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
+use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringInterview;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringOffer;
@@ -140,6 +143,20 @@ class ClientFlowTestDataSeeder extends Seeder
         $member->removed_from_trash_at = null;
         $member->save();
 
+        $ownerRole = WorkspaceRole::withTrashed()->firstOrNew([
+            'workspace_id' => $workspace->id,
+            'key' => 'owner',
+        ]);
+        $ownerRole->fill([
+            'name_en' => 'Owner',
+            'name_ar' => 'المالك',
+            'is_active' => true,
+        ]);
+        $ownerRole->deleted_at = null;
+        $ownerRole->removed_from_trash_at = null;
+        $ownerRole->save();
+        $member->roles()->syncWithoutDetaching([$ownerRole->id]);
+
         return $member;
     }
 
@@ -174,11 +191,22 @@ class ClientFlowTestDataSeeder extends Seeder
             ])->save();
         }
 
+        $residenceCountryId = Country::query()->where('code', 'EG')->value('id');
+        $residenceCityId = City::query()
+            ->where('country_id', $residenceCountryId)
+            ->orderBy('id')
+            ->value('id');
+
         $talent = Talent::query()->updateOrCreate(['user_id' => $user->id], [
+            'phone_country_code' => '+20',
+            'phone_number' => '1000000000',
+            'residence_country_id' => $residenceCountryId,
+            'residence_city_id' => $residenceCityId,
             'job_title_id' => $jobTitle->id,
             'seniority_level' => SeniorityLevelEnum::SENIOR,
             'years_of_experience' => 7,
             'professional_summary' => 'QA fixture for the client hiring flow.',
+            'linkedin_url' => 'https://www.linkedin.com/in/qa-client-flow',
             'profile_completion_percentage' => 100,
             'onboarding_completed_at' => now(),
             'notice_period_days' => 30,
