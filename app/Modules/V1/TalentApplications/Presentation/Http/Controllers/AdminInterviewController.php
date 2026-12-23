@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Modules\V1\TalentApplications\Application\Services\AdminApplicationActor;
 use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewQueryService;
 use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewWorkflow;
+use App\Modules\V1\TalentApplications\Application\Services\AdminUnifiedInterviewQueryService;
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\ListAdminInterviewsRequest;
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\SaveInterviewEvaluationRequest;
+use App\Modules\V1\TalentApplications\Presentation\Http\Resources\AdminUnifiedInterviewResource;
 use App\Modules\V1\TalentApplications\Presentation\Http\Resources\InterviewEvaluationResource;
 use App\Modules\V1\TalentApplications\Presentation\Http\Resources\InterviewResource;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +26,7 @@ class AdminInterviewController extends Controller
     public function index(
         ListAdminInterviewsRequest $request,
         AdminApplicationActor $actors,
-        AdminInterviewQueryService $queries,
+        AdminUnifiedInterviewQueryService $queries,
     ): JsonResponse {
         $paginator = $queries->paginate(
             $request->validated(),
@@ -33,7 +35,7 @@ class AdminInterviewController extends Controller
         );
 
         return ApiResponse::success([
-            'interviews' => InterviewResource::collection($paginator->getCollection()),
+            'interviews' => AdminUnifiedInterviewResource::collection($paginator->getCollection()),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),

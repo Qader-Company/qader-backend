@@ -78,7 +78,7 @@ class AdminHiringWorkflowController extends Controller
 
     public function confirmInterview(Request $request, int $item, AdminHiringRequestActor $actors, HiringInterviewWorkflow $workflow): JsonResponse
     {
-        $data = $request->validate(['meeting_url' => ['nullable', 'url:http,https', 'max:2048']]);
+        $data = $request->validate(['meeting_url' => ['required', 'url:http,https', 'max:2048']]);
 
         return ApiResponse::updated(new HiringInterviewResource($workflow->confirm($actors->resolve($request->user()), $request->user(), $item, $data['meeting_url'] ?? null)), __('hiring.interview_confirmed'));
     }

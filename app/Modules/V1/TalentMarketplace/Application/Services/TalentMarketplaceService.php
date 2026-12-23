@@ -113,7 +113,22 @@ class TalentMarketplaceService
             $member,
             ClientPermissionEnum::TALENT_SELECTIONS_MANAGE->value,
         );
-        $talent = $this->availableQuery($workspace)
+
+        $isMarketplaceEligible = $this->eligibleQuery()
+            ->whereKey($talent->getKey())
+            ->exists();
+        $belongsToWorkspaceRequest = $talent->hiringRequestItems()
+            ->whereHas('hiringRequest', fn (Builder $request) => $request
+                ->where('workspace_id', $workspace->id))
+            ->exists();
+
+        if (! $isMarketplaceEligible && ! $belongsToWorkspaceRequest) {
+            throw (new ModelNotFoundException)->setModel(Talent::class, [$talent->getKey()]);
+        }
+
+        $talent = Talent::query()
+            ->withExists(['workspaceSelections as is_selected' => fn (Builder $query) => $query
+                ->where('workspace_id', $workspace->id)])
             ->with(self::DETAIL_RELATIONS)
             ->findOrFail($talent->getKey());
         $this->decorate(collect([$talent]), $canManage, $displayCurrencyId);

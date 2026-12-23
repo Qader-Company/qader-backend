@@ -23,6 +23,7 @@ use App\Modules\V1\TalentApplications\Domain\Models\TalentApplication;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentBlacklistEntry;
 use App\Modules\V1\TalentApplications\Domain\Models\TalentEvaluation;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
+use App\Modules\V1\TalentMarketplace\Application\Services\TalentExpertOpinionAccessService;
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Talents\Domain\ValueObjects\SeniorityLevelEnum;
 use App\Modules\V1\Users\Domain\Models\User;
@@ -31,6 +32,7 @@ use App\Modules\V1\Workspaces\Domain\Models\Workspace;
 use App\Modules\V1\Workspaces\Domain\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -187,6 +189,28 @@ class ClientTalentMarketplaceFlowTest extends TestCase
         $this->assertNotContains($completed->id, $ids);
         $this->assertContains($cancelled->id, $ids);
         $this->assertContains($available->id, $ids);
+
+        $this->mock(TalentExpertOpinionAccessService::class)
+            ->shouldReceive('isAvailable')
+            ->once()
+            ->andReturn(false);
+        foreach ([
+            'qader_expert_opinion_price' => 250.0,
+            'qader_expert_opinion_currency' => 'EGP',
+            'detailed_rejection_feedback_price' => 100.0,
+            'detailed_rejection_feedback_currency' => 'EGP',
+            'detailed_rejection_feedback_skips_reapply_waiting_period' => false,
+            'profile_expert_review_price' => 10.0,
+            'profile_expert_review_currency' => 'USD',
+        ] as $name => $value) {
+            DB::table('settings')->updateOrInsert(
+                ['group' => 'paid_services', 'name' => $name],
+                ['payload' => json_encode($value), 'locked' => false],
+            );
+        }
+        $this->getJson($this->marketplaceUrl('/'.$active->id))
+            ->assertOk()
+            ->assertJsonPath('data.id', $active->id);
     }
 
     public function test_deactivated_talent_profile_is_hidden_from_marketplace(): void

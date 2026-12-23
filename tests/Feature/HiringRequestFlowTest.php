@@ -11,7 +11,6 @@ use App\Modules\V1\ContractTypes\Domain\Models\ContractType;
 use App\Modules\V1\Countries\Domain\Models\Country;
 use App\Modules\V1\Currencies\Application\Services\DisplayExchangeRateSyncService;
 use App\Modules\V1\Currencies\Domain\Models\Currency;
-use App\Modules\V1\HiringRequests\Application\Contracts\HiringInterviewCalendarGatewayInterface;
 use App\Modules\V1\HiringRequests\Application\Services\HiringOfferExpirationService;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringInterview;
 use App\Modules\V1\HiringRequests\Domain\Models\HiringOffer;
@@ -37,8 +36,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
-use Mockery\MockInterface;
-use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Tests\TestCase;
 
 class HiringRequestFlowTest extends TestCase
@@ -227,6 +224,11 @@ class HiringRequestFlowTest extends TestCase
         $this->getJson($this->clientUrl("/{$requestId}"))
             ->assertOk()
             ->assertJsonPath('data.progress', 100);
+
+        $firstItem->update(['status' => HiringRequestItemStatusEnum::CANCELLED]);
+        $this->getJson($this->clientUrl())
+            ->assertOk()
+            ->assertJsonPath('data.requests.0.totals_by_currency', []);
     }
 
     public function test_client_can_view_hiring_request_when_lazy_loading_is_disabled(): void
@@ -446,7 +448,7 @@ class HiringRequestFlowTest extends TestCase
         ]);
     }
 
-    public function test_calendar_outage_does_not_confirm_or_consume_a_hiring_interview(): void
+    public function test_hiring_interview_confirmation_requires_a_meeting_url(): void
     {
         $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
         $admin = $this->adminUser('calendar-outage-admin@example.test');
@@ -465,14 +467,10 @@ class HiringRequestFlowTest extends TestCase
         Sanctum::actingAs($this->owner, ['access', 'client']);
         $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-interviews/{$interviewId}/accept-schedule")->assertOk();
 
-        $this->mock(HiringInterviewCalendarGatewayInterface::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('createOnlineMeeting')
-                ->once()
-                ->andThrow(new ServiceUnavailableHttpException(null, 'Calendar unavailable.'));
-        });
         Sanctum::actingAs($admin->user, ['access', 'admin']);
         $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/confirm")
-            ->assertServiceUnavailable();
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('meeting_url');
 
         $this->assertDatabaseHas('hiring_interviews', [
             'id' => $interviewId,
@@ -486,6 +484,30 @@ class HiringRequestFlowTest extends TestCase
             'request_item_id' => $itemId,
             'action' => 'interview_confirmed',
         ]);
+    }
+
+    public function test_admin_interviews_list_includes_hiring_interviews_with_a_source_type(): void
+    {
+        $requestId = $this->postJson($this->clientUrl(), $this->draftBody())->json('data.id');
+        $admin = $this->adminUser('unified-interviews-admin@example.test');
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $itemId = $this->postJson("/api/v1/admin/hiring-requests/{$requestId}/start")
+            ->assertOk()->json('data.items.0.id');
+
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-offers/{$itemId}/accept")->assertOk();
+
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $interviewId = $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/schedule", [
+            'starts_at' => now()->addDay()->toIso8601String(),
+        ])->assertOk()->json('data.id');
+
+        $this->getJson('/api/v1/admin/interviews')
+            ->assertOk()
+            ->assertJsonPath('data.interviews.0.id', $interviewId)
+            ->assertJsonPath('data.interviews.0.type', 'hiring_request')
+            ->assertJsonPath('data.interviews.0.interview_type', 'hiring')
+            ->assertJsonPath('data.interviews.0.request_item_id', $itemId);
     }
 
     public function test_responsible_admin_can_accept_a_talent_counter_offer(): void
@@ -1077,6 +1099,15 @@ class HiringRequestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.hiring_request.id', $requestId)
             ->assertJsonPath('data.available_actions', ['view']);
+
+        Sanctum::actingAs($admin->user, ['access', 'admin']);
+        $this->getJson("/api/v1/admin/clients/{$this->workspace->owner_client_id}/workspaces/{$this->workspace->id}/hired-talents")
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.talents.0.id', $itemId);
+        $this->getJson("/api/v1/admin/clients/{$this->workspace->owner_client_id}/workspaces/{$this->workspace->id}/hired-talents/{$itemId}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $itemId);
     }
 
     public function test_rejected_item_returns_three_marketplace_replacements_with_same_job_title(): void

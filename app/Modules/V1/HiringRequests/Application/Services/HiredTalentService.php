@@ -31,6 +31,22 @@ class HiredTalentService
     {
         $this->access->authorize($user, $workspace, ClientPermissionEnum::HIRING_REQUESTS_VIEW->value);
 
+        return $this->paginateQuery($workspace, $filters);
+    }
+
+    public function paginateForAdmin(int $clientId, int $workspaceId, array $filters): LengthAwarePaginator
+    {
+        return $this->paginateQuery($this->adminWorkspace($clientId, $workspaceId), $filters);
+    }
+
+    public function showForAdmin(int $clientId, int $workspaceId, int $itemId): HiringRequestItem
+    {
+        return $this->query($this->adminWorkspace($clientId, $workspaceId))->findOrFail($itemId);
+    }
+
+    private function paginateQuery(Workspace $workspace, array $filters): LengthAwarePaginator
+    {
+
         $completedAt = HiringRequestEvent::query()
             ->select('created_at')
             ->whereColumn('hiring_request_id', 'hiring_request_items.hiring_request_id')
@@ -76,5 +92,12 @@ class HiredTalentService
                 ->where('status', HiringRequestStatusEnum::COMPLETED->value)
                 ->whereHas('completedEvent'))
             ->with(self::RELATIONS);
+    }
+
+    private function adminWorkspace(int $clientId, int $workspaceId): Workspace
+    {
+        return Workspace::query()
+            ->where('owner_client_id', $clientId)
+            ->findOrFail($workspaceId);
     }
 }

@@ -84,7 +84,11 @@ class ClientHiringRequestService
     private function totalsByCurrency(HiringRequest $request): array
     {
         return $request->items
-            ->filter(fn (HiringRequestItem $item): bool => $item->latestOffer?->currency !== null)
+            ->filter(fn (HiringRequestItem $item): bool => $item->latestOffer?->currency !== null
+                && ! in_array($item->status, [
+                    HiringRequestItemStatusEnum::REJECTED,
+                    HiringRequestItemStatusEnum::CANCELLED,
+                ], true))
             ->groupBy(fn (HiringRequestItem $item): string => $item->latestOffer->currency->code)
             ->map(fn ($currencyItems, string $code): array => [
                 'currency' => $code,

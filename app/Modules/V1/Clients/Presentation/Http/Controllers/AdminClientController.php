@@ -19,6 +19,9 @@ use App\Modules\V1\Clients\Presentation\Http\Requests\SuspendClientRequest;
 use App\Modules\V1\Clients\Presentation\Http\Resources\AdminClientResource;
 use App\Modules\V1\Clients\Presentation\Http\Resources\AdminClientWorkspaceResource;
 use App\Modules\V1\Clients\Presentation\Http\Resources\AdminWorkspaceMemberResource;
+use App\Modules\V1\HiringRequests\Application\Services\HiredTalentService;
+use App\Modules\V1\HiringRequests\Presentation\Http\Requests\ListHiredTalentsRequest;
+use App\Modules\V1\HiringRequests\Presentation\Http\Resources\HiredTalentResource;
 use App\Modules\V1\Workspaces\Domain\ValueObjects\WorkspaceMemberStatusEnum;
 use App\Modules\V1\Workspaces\Domain\ValueObjects\WorkspaceStatusEnum;
 use App\Support\ApiMetadata\EnumOptions;
@@ -121,6 +124,34 @@ class AdminClientController extends Controller
                     ])->values(),
             ],
         ]);
+    }
+
+    /** List completed hires belonging to the selected client workspace. */
+    public function hiredTalents(
+        ListHiredTalentsRequest $request,
+        int $client,
+        int $workspace,
+        HiredTalentService $service,
+    ): JsonResponse {
+        $paginator = $service->paginateForAdmin($client, $workspace, $request->validated());
+
+        return ApiResponse::success([
+            'talents' => HiredTalentResource::collection($paginator->getCollection()),
+            'meta' => $this->meta($paginator),
+        ]);
+    }
+
+    /** Get a completed hire belonging to the selected client workspace. */
+    public function hiredTalent(
+        Request $request,
+        int $client,
+        int $workspace,
+        int $item,
+        HiredTalentService $service,
+    ): JsonResponse {
+        return ApiResponse::success(new HiredTalentResource(
+            $service->showForAdmin($client, $workspace, $item),
+        ));
     }
 
     public function destroyMember(Request $request, int $client, int $workspace, int $member, AdminClientWorkspaceService $service): JsonResponse

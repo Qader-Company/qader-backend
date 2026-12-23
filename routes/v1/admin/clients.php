@@ -28,6 +28,8 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])
                 Route::delete('/', 'destroyWorkspace')->middleware($delete);
                 Route::get('tax-card', 'taxCard')->middleware($view);
                 Route::get('members', 'members')->middleware($view);
+                Route::get('hired-talents', 'hiredTalents')->middleware($view);
+                Route::get('hired-talents/{item}', 'hiredTalent')->whereNumber('item')->middleware($view);
                 Route::delete('members/{member}', 'destroyMember')->whereNumber('member')->middleware($delete);
             });
         });
