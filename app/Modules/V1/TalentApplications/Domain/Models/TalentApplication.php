@@ -16,9 +16,12 @@ class TalentApplication extends Model implements HasMedia
 {
     use InteractsWithMedia;
 
+    protected $attributes = ['interview_required' => true];
+
     protected $fillable = [
         'talent_id',
         'status',
+        'interview_required',
         'submitted_at',
         'submission_snapshot',
         'profile_completion_at_submission',
@@ -42,6 +45,7 @@ class TalentApplication extends Model implements HasMedia
             'snapshot_version' => 'integer',
             'snapshot_captured_at' => 'datetime',
             'status' => TalentApplicationStatusEnum::class,
+            'interview_required' => 'boolean',
             'review_decided_at' => 'datetime',
             'reapply_at' => 'datetime',
         ];

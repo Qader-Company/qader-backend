@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\CheckApiKey;
 use App\Modules\V1\AccessControl\Domain\Models\Role;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Application\Contracts\InterviewCalendarGatewayInterface;
@@ -23,12 +24,54 @@ use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
 class TalentApplicationFinalStateWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_reviewer_can_disable_interviews_and_accept_after_profile_evaluation(): void
+    {
+        $this->withoutMiddleware(CheckApiKey::class);
+        $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
+        $admin = $this->createAdmin('profile.reviewer@example.test');
+        [, $application] = $this->createTalentApplication();
+        Sanctum::actingAs($admin->user()->firstOrFail(), ['access', 'admin']);
+
+        $url = "/api/v1/admin/talent-applications/{$application->id}";
+        $this->postJson($url.'/start-review')
+            ->assertOk()
+            ->assertJsonPath('data.interview_required', true);
+        $this->postJson($url.'/accept')->assertConflict();
+        $this->patchJson($url.'/interview-requirement', ['interview_required' => false])
+            ->assertOk()
+            ->assertJsonPath('data.interview_required', false)
+            ->assertJsonPath('data.available_actions', fn (array $actions) => ! in_array('schedule_interview', $actions, true));
+        $this->postJson($url.'/accept')->assertConflict();
+
+        $review = app(TalentApplicationReviewWorkflow::class);
+        $review->saveEvaluation($application->id, ['technical_skills_rating' => 4], $admin);
+        $this->postJson($url.'/schedule-interview', [
+            'type' => 'technical',
+            'interviewer_admin_ids' => [$admin->id],
+            'slots' => [
+                ['mode' => 'online', 'start' => now()->addHour()->toISOString()],
+                ['mode' => 'online', 'start' => now()->addHours(2)->toISOString()],
+            ],
+        ])->assertConflict();
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.available_actions', fn (array $actions) => in_array('accept', $actions, true) && in_array('reject', $actions, true));
+
+        $this->postJson($url.'/accept')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'accepted')
+            ->assertJsonPath('data.interview', null);
+        $this->patchJson($url.'/interview-requirement', ['interview_required' => true])->assertConflict();
+        $this->assertDatabaseMissing('interviews', ['application_id' => $application->id]);
+    }
 
     public function test_interview_reaches_acceptance_and_blacklist_actions_preserve_the_application_decision(): void
     {

@@ -2,6 +2,7 @@
 
 namespace App\Modules\V1\TalentApplications\Application\Services;
 
+use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminPermissionEnum;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Domain\Models\Interview;
 use App\Modules\V1\TalentApplications\Domain\Models\InterviewEvaluation;
@@ -89,11 +90,24 @@ class AdminInterviewWorkflow
         return DB::transaction(function () use ($applicationId, $actor): TalentApplication {
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
             $this->ensureResponsibleAdmin($application, $actor);
+            $permission = $application->interview_required
+                ? AdminPermissionEnum::INTERVIEWS_DECIDE
+                : AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE;
+            abort_unless($actor->user()->firstOrFail()->can($permission->value), 403);
+
             if ($application->status === TalentApplicationStatusEnum::ACCEPTED) {
                 return $application;
             }
             $interview = $application->interviews()->with('evaluation')->lockForUpdate()->latest('round_number')->first();
-            if (
+            if (! $application->interview_required) {
+                $this->ensureProfileIsActive($application);
+                if ($application->status !== TalentApplicationStatusEnum::UNDER_REVIEW || $interview !== null) {
+                    throw new ConflictHttpException(__('talents.review.decision_not_allowed'));
+                }
+                if (! $application->evaluation()->exists()) {
+                    throw new ConflictHttpException(__('talents.review.evaluation_required'));
+                }
+            } elseif (
                 ! $application->status->isInterviewStage()
                 || $interview === null
                 || $interview->status !== InterviewStatusEnum::COMPLETED
@@ -107,7 +121,17 @@ class AdminInterviewWorkflow
                 'review_decided_at' => now(),
                 'reapply_at' => null,
             ]);
-            $this->event($interview, $actor, 'application_accepted', 'manual');
+            if ($interview !== null) {
+                $this->event($interview, $actor, 'application_accepted', 'manual');
+            } else {
+                TalentApplicationEvent::query()->create([
+                    'application_id' => $application->id,
+                    'admin_id' => $actor->id,
+                    'action' => 'application_accepted',
+                    'data' => ['transition_source' => 'manual', 'after_interview' => false],
+                    'created_at' => now(),
+                ]);
+            }
 
             return $application->refresh();
         });

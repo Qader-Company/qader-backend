@@ -128,8 +128,16 @@ class TalentApplicationQueryService
         if ($profileIsActive && $status === TalentApplicationStatusEnum::UNDER_REVIEW && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
             if ($application->evaluation !== null) {
                 $actions[] = 'reject';
+                if (! $application->interview_required) {
+                    $actions[] = 'accept';
+                }
             }
-            $actions[] = 'schedule_interview';
+            if ($application->interview === null) {
+                $actions[] = 'update_interview_requirement';
+            }
+            if ($application->interview_required) {
+                $actions[] = 'schedule_interview';
+            }
         }
 
         if ($profileIsActive && $status->isInterviewStage() && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {

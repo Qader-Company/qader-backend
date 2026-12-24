@@ -98,6 +98,26 @@ class TalentApplicationReviewWorkflow
         });
     }
 
+    public function updateInterviewRequirement(int $applicationId, bool $required, Admin $actor): void
+    {
+        DB::transaction(function () use ($applicationId, $required, $actor): void {
+            $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
+            $this->ensureCurrentReviewer($application, $actor);
+            $this->ensureProfileIsActive($application);
+
+            if ($this->status($application) !== TalentApplicationStatusEnum::UNDER_REVIEW || $application->interviews()->exists()) {
+                throw new ConflictHttpException(__('talents.review.interview_requirement_not_editable'));
+            }
+
+            if ($application->interview_required === $required) {
+                return;
+            }
+
+            $application->update(['interview_required' => $required]);
+            $this->recordEvent($application, $actor, 'interview_requirement_updated', ['interview_required' => $required]);
+        });
+    }
+
     public function saveEvaluation(int $applicationId, array $data, Admin $actor): TalentEvaluation
     {
         return DB::transaction(function () use ($applicationId, $data, $actor): TalentEvaluation {
@@ -161,6 +181,9 @@ class TalentApplicationReviewWorkflow
             $this->ensureMinimumSlots($data);
             $application = TalentApplication::query()->lockForUpdate()->findOrFail($applicationId);
             $this->ensureProfileIsActive($application);
+            if (! $application->interview_required) {
+                throw new ConflictHttpException(__('talents.review.interview_disabled'));
+            }
             $status = $this->status($application);
             if ($status === TalentApplicationStatusEnum::UNDER_REVIEW) {
                 $this->ensureCurrentReviewer($application, $actor);

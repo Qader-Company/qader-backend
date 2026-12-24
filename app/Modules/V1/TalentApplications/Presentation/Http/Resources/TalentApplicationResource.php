@@ -21,6 +21,7 @@ class TalentApplicationResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'interview_required' => $this->interview_required,
             'status' => $status,
             'status_label' => EnumLabel::for($status, 'application_statuses'),
             'application_status' => $status,

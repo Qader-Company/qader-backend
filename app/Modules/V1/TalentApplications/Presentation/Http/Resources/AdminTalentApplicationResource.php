@@ -15,6 +15,7 @@ class AdminTalentApplicationResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'interview_required' => $this->interview_required,
             'status' => $this->status instanceof BackedEnum ? $this->status->value : $this->status,
             'status_label' => EnumLabel::for($this->status, 'application_statuses'),
             'submitted_at' => $this->submitted_at,

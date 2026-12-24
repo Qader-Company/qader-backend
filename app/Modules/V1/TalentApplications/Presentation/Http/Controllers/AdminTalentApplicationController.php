@@ -145,6 +145,28 @@ class AdminTalentApplicationController extends Controller
         return ApiResponse::updated(new TalentEvaluationResource($evaluation), __('talents.review.evaluation_saved'));
     }
 
+    /**
+     * Update the application's interview requirement.
+     *
+     * @bodyParam interview_required boolean required Whether interviews are required for this application. Example: false
+     */
+    public function updateInterviewRequirement(
+        Request $request,
+        int $application,
+        AdminApplicationActor $actors,
+        TalentApplicationReviewWorkflow $workflow,
+        TalentApplicationQueryService $queries,
+    ): JsonResponse {
+        $request->validate(['interview_required' => ['required', 'boolean']]);
+        $actor = $actors->resolve($request->user());
+        $workflow->updateInterviewRequirement($application, $request->boolean('interview_required'), $actor);
+
+        $model = $queries->findForDetails($application);
+        $model->setAttribute('available_actions', $queries->availableActions($model, $request->user(), $actor));
+
+        return ApiResponse::updated(new AdminTalentApplicationResource($model));
+    }
+
     public function reject(
         RejectTalentApplicationRequest $request,
         int $application,

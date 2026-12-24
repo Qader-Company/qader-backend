@@ -52,6 +52,9 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])
         Route::put('{application}/evaluation', 'saveEvaluation')
             ->whereNumber('application')
             ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_REVIEW->middleware());
+        Route::patch('{application}/interview-requirement', 'updateInterviewRequirement')
+            ->whereNumber('application')
+            ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->middleware());
         Route::post('{application}/reject', 'reject')
             ->whereNumber('application')
             ->middleware('permission:'.AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->value.'|'.AdminPermissionEnum::INTERVIEWS_DECIDE->value);
@@ -60,7 +63,7 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])
             ->middleware('permission:'.AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->value.'|'.AdminPermissionEnum::INTERVIEWS_DECIDE->value);
         Route::post('{application}/accept', 'accept')
             ->whereNumber('application')
-            ->middleware(AdminPermissionEnum::INTERVIEWS_DECIDE->middleware());
+            ->middleware('permission:'.AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->value.'|'.AdminPermissionEnum::INTERVIEWS_DECIDE->value);
         Route::post('{application}/interview/slots', 'replaceInterviewSlots')
             ->whereNumber('application')
             ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->middleware());

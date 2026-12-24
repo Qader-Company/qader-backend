@@ -74,6 +74,8 @@ return [
         'application_closed' => 'لم يعد من الممكن مراجعة هذا الطلب أو إعادة تعيينه.',
         'current_reviewer_required' => 'المراجع المعين حاليًا هو فقط من يمكنه تنفيذ هذا الإجراء.',
         'decision_not_allowed' => 'لا يمكن تسجيل قرار للطلب في حالته الحالية.',
+        'interview_requirement_not_editable' => 'يمكن تعديل شرط المقابلة أثناء مراجعة الملف فقط وقبل جدولة أي مقابلة.',
+        'interview_disabled' => 'المقابلات غير مفعّلة لهذا الطلب.',
         'evaluation_required' => 'يجب إكمال تقييم الموهبة قبل تسجيل القرار.',
         'decision_already_recorded' => 'تم تسجيل قرار لهذا الطلب بالفعل.',
         'reviewer_assigned' => 'تم تعيين المراجع بنجاح.',

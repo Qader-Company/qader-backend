@@ -74,6 +74,8 @@ return [
         'application_closed' => 'This application can no longer be reviewed or reassigned.',
         'current_reviewer_required' => 'Only the currently assigned reviewer can perform this action.',
         'decision_not_allowed' => 'A decision cannot be recorded for the application in its current status.',
+        'interview_requirement_not_editable' => 'The interview requirement can only be changed during profile review before scheduling an interview.',
+        'interview_disabled' => 'Interviews are disabled for this application.',
         'evaluation_required' => 'Complete the talent evaluation before recording a decision.',
         'decision_already_recorded' => 'A decision has already been recorded for this application.',
         'reviewer_assigned' => 'Reviewer assigned successfully.',
