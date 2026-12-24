@@ -39,6 +39,7 @@ return [
         'website-faqs' => 'Website FAQs',
         'website-partners' => 'Website partners',
         'website-testimonials' => 'Website testimonials',
+        'website-hiring-support-requests' => 'Website hiring support requests',
         'trash' => 'Trash',
     ],
 
@@ -114,6 +115,7 @@ return [
         'website-faqs' => ['view' => 'View website FAQs', 'manage' => 'Manage website FAQs'],
         'website-partners' => ['view' => 'View website partners', 'manage' => 'Manage website partners'],
         'website-testimonials' => ['view' => 'View website testimonials', 'manage' => 'Manage website testimonials'],
+        'website-hiring-support-requests' => ['view' => 'View website hiring support requests'],
         'trash' => ['view' => 'View trash', 'restore' => 'Restore deleted items', 'remove' => 'Remove items from trash'],
     ],
 

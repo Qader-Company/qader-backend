@@ -85,7 +85,7 @@ class WebsiteMarketingFlowTest extends TestCase
         $this->assertSame('تميم محمد', $testimonial->translate('ar', false)?->name);
     }
 
-    public function test_public_hiring_support_request_stores_only_the_approved_fields(): void
+    public function test_public_hiring_support_request_is_visible_to_authorized_admins(): void
     {
         $country = Country::query()->create([
             'code' => 'EG',
@@ -107,6 +107,37 @@ class WebsiteMarketingFlowTest extends TestCase
             'email' => 'ahmed@example.test',
             'country_id' => $country->id,
         ]);
+
+        $url = '/api/v1/admin/website/hiring-support-requests';
+        $this->getJson($url)->assertUnauthorized();
+
+        $this->seed(AdminRoleSeeder::class);
+        $user = User::query()->create([
+            'first_name' => 'Website',
+            'last_name' => 'Admin',
+            'email' => 'support-viewer@example.test',
+            'password' => 'Password123!',
+            'type' => PortalTypeEnum::ADMIN,
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+        Admin::query()->create(['user_id' => $user->id]);
+        Sanctum::actingAs($user, ['access', 'admin']);
+        $this->getJson($url)->assertForbidden();
+        $this->getJson($url.'/1')->assertForbidden();
+
+        $user->syncRoles([
+            Role::query()->where('name', 'admin')->where('portal', PortalTypeEnum::ADMIN->value)->firstOrFail(),
+        ]);
+        $this->getJson($url.'?per_page=1')
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.requests.0.email', 'ahmed@example.test');
+        $this->getJson($url.'/1')
+            ->assertOk()
+            ->assertJsonPath('data.country.code', 'EG')
+            ->assertJsonPath('data.description', 'We need help building a dedicated engineering team.');
+        $this->getJson($url.'/999')->assertNotFound();
     }
 
     public function test_public_talent_showcase_returns_four_anonymous_talents_per_field(): void

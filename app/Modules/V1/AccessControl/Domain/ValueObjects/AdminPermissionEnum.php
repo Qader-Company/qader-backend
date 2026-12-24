@@ -96,6 +96,7 @@ enum AdminPermissionEnum: string implements PermissionDefinition
     case WEBSITE_PARTNERS_MANAGE = 'admin.website-partners.manage';
     case WEBSITE_TESTIMONIALS_VIEW = 'admin.website-testimonials.view';
     case WEBSITE_TESTIMONIALS_MANAGE = 'admin.website-testimonials.manage';
+    case WEBSITE_HIRING_SUPPORT_REQUESTS_VIEW = 'admin.website-hiring-support-requests.view';
 
     case TRASH_VIEW = 'admin.trash.view';
     case TRASH_RESTORE = 'admin.trash.restore';

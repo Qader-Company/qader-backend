@@ -39,6 +39,7 @@ return [
         'website-faqs' => 'الأسئلة الشائعة للموقع',
         'website-partners' => 'شركاء الموقع',
         'website-testimonials' => 'آراء فريق الموقع',
+        'website-hiring-support-requests' => 'طلبات دعم التوظيف من الموقع',
         'trash' => 'المحذوفات',
     ],
 
@@ -114,6 +115,7 @@ return [
         'website-faqs' => ['view' => 'عرض الأسئلة الشائعة للموقع', 'manage' => 'إدارة الأسئلة الشائعة للموقع'],
         'website-partners' => ['view' => 'عرض شركاء الموقع', 'manage' => 'إدارة شركاء الموقع'],
         'website-testimonials' => ['view' => 'عرض آراء فريق الموقع', 'manage' => 'إدارة آراء فريق الموقع'],
+        'website-hiring-support-requests' => ['view' => 'عرض طلبات دعم التوظيف من الموقع'],
         'trash' => ['view' => 'عرض المحذوفات', 'restore' => 'استعادة العناصر المحذوفة', 'remove' => 'إزالة العناصر من المحذوفات'],
     ],
 
