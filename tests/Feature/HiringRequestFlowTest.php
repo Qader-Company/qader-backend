@@ -242,7 +242,16 @@ class HiringRequestFlowTest extends TestCase
         try {
             $this->getJson($this->clientUrl("/{$requestId}"))
                 ->assertOk()
-                ->assertJsonPath('data.id', $requestId);
+                ->assertJsonPath('data.id', $requestId)
+                ->assertJsonPath('data.items.0.talent.notice_period_days', 30)
+                ->assertJsonPath('data.items.0.talent.indicative_salary.currency.code', 'USD')
+                ->assertJsonPath('data.items.0.talent.indicative_salary.maximum', 7000);
+
+            $this->getJson("/api/v1/client/workspaces/{$this->workspace->id}/dashboard")
+                ->assertOk()
+                ->assertJsonPath('data.recent_hiring_requests.0.positions.0.job_title.name', 'Backend Developer')
+                ->assertJsonPath('data.recent_hiring_requests.0.positions.0.professional_field.name', 'Software')
+                ->assertJsonPath('data.recent_hiring_requests.0.positions.0.work_mode', 'remote');
         } finally {
             Model::preventLazyLoading(false);
         }
@@ -261,6 +270,19 @@ class HiringRequestFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.meta.total', 1)
             ->assertJsonPath('data.requests.0.id', $requestId);
+    }
+
+    public function test_client_can_search_hiring_requests_by_job_title_and_reference(): void
+    {
+        $request = $this->postJson($this->clientUrl(), $this->draftBody())->assertCreated()->json('data');
+
+        foreach (['Backend', $request['reference']] as $search) {
+            $this->getJson($this->clientUrl().'?search='.rawurlencode($search))
+                ->assertOk()
+                ->assertJsonPath('data.meta.total', 1)
+                ->assertJsonPath('data.requests.0.id', $request['id']);
+        }
+        $this->getJson($this->clientUrl().'?search=Architect')->assertOk()->assertJsonPath('data.meta.total', 0);
     }
 
     public function test_same_talent_cannot_be_submitted_twice_while_request_is_active(): void
@@ -398,13 +420,22 @@ class HiringRequestFlowTest extends TestCase
         $this->postJson("/api/v1/admin/hiring-requests/items/{$itemId}/interview/complete")
             ->assertOk()->assertJsonPath('data.status', 'completed');
 
+        $this->travel(25)->hours();
+        Sanctum::actingAs($this->talent->user, ['access', 'talent']);
+        $this->postJson("/api/v1/talent/hiring-request-items/{$itemId}/decision", ['decision' => 'proceed'])
+            ->assertConflict();
+
         Sanctum::actingAs($this->owner, ['access', 'client']);
+        $this->getJson($this->clientUrl("/{$requestId}"))
+            ->assertOk()
+            ->assertJsonPath('data.items.0.available_actions', fn (array $actions) => in_array('submit_decision', $actions, true));
         $this->postJson("/api/v1/client/workspaces/{$this->workspace->id}/hiring-request-items/{$itemId}/decision", ['decision' => 'proceed'])
             ->assertOk()
             ->assertJsonPath('data.status', 'interview')
             ->assertJsonPath('data.client_decision', 'proceed')
             ->assertJsonPath('data.talent_decision', null);
 
+        $this->travelBack();
         Sanctum::actingAs($this->talent->user, ['access', 'talent']);
         $this->postJson("/api/v1/talent/hiring-request-items/{$itemId}/decision", ['decision' => 'proceed'])
             ->assertOk()

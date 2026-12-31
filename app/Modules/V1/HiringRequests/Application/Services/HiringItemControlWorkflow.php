@@ -19,7 +19,7 @@ class HiringItemControlWorkflow
     private const RELATIONS = [
         'hiringRequest.workspace.media', 'hiringRequest.workspace.industries.translations',
         'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations',
-        'talent.user', 'jobTitle', 'latestOffer.currency.translations',
+        'talent.user', 'talent.expectedCurrency.translations', 'jobTitle', 'latestOffer.currency.translations',
         'latestOffer.sentByAdmin.user', 'offers.currency.translations',
         'offers.sentByAdmin.user', 'interview',
         'events.actor',

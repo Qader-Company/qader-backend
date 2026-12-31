@@ -38,6 +38,13 @@ class ClientHiringWorkflowController extends Controller
         return ApiResponse::success(new HiringInterviewResource($workflow->showForClient($request->user(), $workspace, $interview)));
     }
 
+    /**
+     * Accept the proposed interview schedule.
+     *
+     * When both parties have accepted, the interview waits for admin confirmation.
+     *
+     * @response 200 scenario="Both parties accepted" {"success":true,"message":"Interview response saved successfully.","data":{"id":19,"status":"awaiting_admin_confirmation","status_label":"Awaiting Admin Confirmation","start":"2026-12-30T10:00:00.000000Z","end":"2026-12-30T11:00:00.000000Z","duration_minutes":60,"client_response":{"status":"accepted","status_label":"Accepted","reason":null,"responded_at":"2026-12-28T12:30:00.000000Z"},"talent_response":{"status":"accepted","status_label":"Accepted","reason":null,"responded_at":"2026-12-28T12:00:00.000000Z"},"meeting_url":null,"meeting_provider":null,"can_join":false,"available_actions":[],"proposed_at":"2026-12-28T10:00:00.000000Z","confirmed_at":null,"started_at":null,"completed_at":null}}
+     */
     public function acceptInterviewSchedule(Request $request, Workspace $workspace, int $interview, WorkspaceAccessService $access, HiringInterviewWorkflow $workflow): JsonResponse
     {
         return $this->saveInterviewResponse($request, $workspace, $interview, $access, $workflow, HiringInterviewResponseEnum::ACCEPTED);
@@ -57,6 +64,7 @@ class ClientHiringWorkflowController extends Controller
      * Submit Post-interview Decision
      *
      * The item remains in `interview` until both the client and talent choose `proceed`.
+     * The client can submit its first decision after decision_due_at while the item is in the decision stage.
      *
      * @bodyParam decision string required Allowed values: proceed, reject. Example: proceed
      * @bodyParam reason string Optional decision reason. Example: We would like to continue with this talent.

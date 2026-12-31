@@ -76,22 +76,40 @@ class TalentApplicationFinalStateWorkflowTest extends TestCase
             ->assertJsonPath('data.screen_state', 'quiz_required');
 
         $quizUrl = "/api/v1/talent/application/{$application->id}/quiz";
+        $this->getJson($quizUrl)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'not_started')
+            ->assertJsonPath('data.questions_count', 1)
+            ->assertJsonPath('data.duration_minutes', 30)
+            ->assertJsonPath('data.remaining_seconds', null)
+            ->assertJsonMissingPath('data.questions');
         $this->freezeSecond();
         $deadline = $this->postJson($quizUrl.'/start')
             ->assertOk()
             ->assertJsonCount(1, 'data.questions')
             ->assertJsonMissingPath('data.questions.0.correct_option_index')
+            ->assertJsonPath('data.remaining_seconds', 1800)
             ->assertJsonPath('data.expires_at', now()->addMinutes(30)->toISOString())
             ->json('data.expires_at');
         $this->postJson($quizUrl.'/start')->assertOk()->assertJsonPath('data.expires_at', $deadline);
         $this->patchJson($quizUrl.'/answers', [
+            'answers' => [['question_id' => $question, 'value' => '0']],
+        ])->assertUnprocessable();
+        $this->patchJson($quizUrl.'/answers', [
             'answers' => [['question_id' => $question, 'value' => 0]],
         ])->assertOk();
-        $this->travel(31)->minutes();
+        $this->travel(1)->minutes();
+        $this->getJson('/api/v1/talent/application')
+            ->assertOk()
+            ->assertJsonPath('data.quiz.expires_at', $deadline)
+            ->assertJsonPath('data.quiz.remaining_seconds', 1740);
+        $this->travel(30)->minutes();
         $this->getJson($quizUrl)
             ->assertOk()
             ->assertJsonPath('data.status', 'expired')
+            ->assertJsonPath('data.remaining_seconds', 0)
             ->assertJsonPath('data.questions.0.answer', 0);
+        $this->postJson($quizUrl.'/submit')->assertOk()->assertJsonPath('data.status', 'expired');
         $this->postJson($quizUrl.'/start')->assertOk()->assertJsonPath('data.status', 'expired');
         $this->patchJson($quizUrl.'/answers', [
             'answers' => [['question_id' => $question, 'value' => 1]],

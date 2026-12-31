@@ -22,7 +22,7 @@ class ListClientHiringRequestsRequest extends FormRequest
     public function queryParameters(): array
     {
         return [
-            'search' => ['description' => 'Search by hiring request reference.', 'example' => 'HR-2026'],
+            'search' => ['description' => 'Search by hiring request reference or an item job title.', 'example' => 'Backend Developer'],
             'status' => ['description' => 'Filter by hiring request status.', 'example' => 'active'],
             'date_from' => ['description' => 'Include requests created on or after this date.', 'example' => '2026-12-01'],
             'date_to' => ['description' => 'Include requests created on or before this date.', 'example' => '2026-12-31'],

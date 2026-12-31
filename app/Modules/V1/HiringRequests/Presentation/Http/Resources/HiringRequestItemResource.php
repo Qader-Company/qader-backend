@@ -8,6 +8,7 @@ use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringInterviewStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferPartyEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringOfferStatusEnum;
 use App\Modules\V1\HiringRequests\Domain\ValueObjects\HiringRequestItemStatusEnum;
+use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Support\ApiMetadata\EnumLabel;
 use App\Support\Http\Resources\ResolvesLocalizedResourceValues;
 use BackedEnum;
@@ -24,6 +25,7 @@ class HiringRequestItemResource extends JsonResource
         $talent = $this->talent;
         $user = $isAdmin ? $talent?->user : null;
         $isTalent = str_contains((string) $request->route()?->uri(), '/talent/');
+        $isClient = str_contains((string) $request->route()?->uri(), '/client/');
         $workspace = $this->hiringRequest?->workspace;
         $offer = $this->latestOffer === null
             ? null
@@ -64,6 +66,7 @@ class HiringRequestItemResource extends JsonResource
                     'id' => $this->jobTitle->id,
                     'name' => $this->jobTitle->name,
                 ],
+                ...($isClient ? $this->clientTalentProfile($talent) : []),
                 ...($isAdmin ? [
                     'full_name' => trim(($user?->first_name ?? '').' '.($user?->last_name ?? '')),
                     'email' => $user?->email,
@@ -112,6 +115,33 @@ class HiringRequestItemResource extends JsonResource
     private function value(mixed $value): mixed
     {
         return $value instanceof BackedEnum ? $value->value : $value;
+    }
+
+    private function clientTalentProfile(?Talent $talent): array
+    {
+        $seniority = $this->value($talent?->seniority_level);
+        $currency = $talent?->expectedCurrency;
+
+        return [
+            'seniority_level' => $seniority === null ? null : [
+                'value' => $seniority,
+                'label' => EnumLabel::for($seniority, 'seniority_levels'),
+            ],
+            'years_of_experience' => $talent?->years_of_experience,
+            'gender' => $this->value($talent?->gender),
+            'notice_period_days' => $talent?->notice_period_days,
+            'willing_to_relocate' => $talent?->willing_to_relocate,
+            'indicative_salary' => [
+                'minimum' => $talent?->expected_salary_min === null ? null : (float) $talent->expected_salary_min,
+                'maximum' => $talent?->expected_salary_max === null ? null : (float) $talent->expected_salary_max,
+                'currency' => $currency === null ? null : [
+                    'id' => $currency->id,
+                    'code' => $currency->code,
+                    'symbol' => $currency->symbol,
+                    'name' => $currency->name,
+                ],
+            ],
+        ];
     }
 
     private function contractConfiguration(bool $isAdmin): ?array
@@ -171,7 +201,7 @@ class HiringRequestItemResource extends JsonResource
             if ($status === HiringRequestItemStatusEnum::ON_HOLD) {
                 array_push($actions, 'resume', 'cancel');
             }
-            if ($this->decisionIsOpen() && $status === HiringRequestItemStatusEnum::INTERVIEW && $this->client_decision === null) {
+            if ($this->decision_due_at !== null && $status === HiringRequestItemStatusEnum::INTERVIEW && $this->client_decision === null) {
                 $actions[] = 'submit_decision';
             }
 

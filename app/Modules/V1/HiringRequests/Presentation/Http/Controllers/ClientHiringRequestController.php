@@ -48,7 +48,7 @@ class ClientHiringRequestController extends Controller
     /**
      * Submit a Hiring Request
      *
-     * @response 201 {"success":true,"message":"Hiring request submitted successfully.","data":{"id":30,"reference":"HR-2026-QQBCMT8J","status":"pending","items_count":1,"progress":0,"items":[{"id":12,"status":"pending","talent":{"id":22,"talent_code":"QDR-AB12CD34"}}]}}
+     * @response 201 {"success":true,"message":"Hiring request submitted successfully.","data":{"id":30,"reference":"HR-2026-QQBCMT8J","status":"pending","items_count":1,"progress":0,"items":[{"id":12,"status":"pending","talent":{"id":22,"talent_code":"QDR-AB12CD34","seniority_level":{"value":"senior","label":"Senior"},"years_of_experience":7,"gender":"male","notice_period_days":30,"willing_to_relocate":true,"indicative_salary":{"minimum":5000,"maximum":7000,"currency":{"id":1,"code":"USD","symbol":"$","name":"US Dollar"}}}}]}}
      * @response 422 scenario="Talent belongs to another blocking request" {"success":false,"message":"The given data was invalid.","errors":{"items":["One or more talents are already linked to a pending, active, or completed hiring request."]}}
      * @response 422 scenario="Salary outside talent range" {"success":false,"message":"The given data was invalid.","errors":{"items.0.salary_amount":["The offered salary must be within the talent expected salary range."]}}
      * @response 403 scenario="Missing manage permission" {"success":false,"message":"You do not have permission to perform this action."}
@@ -62,6 +62,11 @@ class ClientHiringRequestController extends Controller
         );
     }
 
+    /**
+     * Get a hiring request with its talent profiles.
+     *
+     * @response 200 {"success":true,"data":{"id":30,"reference":"HR-2026-QQBCMT8J","status":"pending","items_count":1,"progress":0,"items":[{"id":12,"status":"pending","talent":{"id":22,"talent_code":"QDR-AB12CD34","seniority_level":{"value":"senior","label":"Senior"},"years_of_experience":7,"gender":"male","notice_period_days":30,"willing_to_relocate":true,"indicative_salary":{"minimum":5000,"maximum":7000,"currency":{"id":1,"code":"USD","symbol":"$","name":"US Dollar"}}}}]}}
+     */
     public function show(Request $request, Workspace $workspace, int $hiringRequest, ClientHiringRequestService $service): JsonResponse
     {
         return ApiResponse::success(new HiringRequestResource($service->show($request->user(), $workspace, $hiringRequest)));

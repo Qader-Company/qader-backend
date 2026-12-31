@@ -131,7 +131,7 @@ class WorkspaceService
             ->whereIn('status', [HiringRequestStatusEnum::PENDING->value, HiringRequestStatusEnum::ACTIVE->value])
             ->count();
         $recentHiringRequests = $workspace->hiringRequests()
-            ->with('items')
+            ->with(['items.jobTitle', 'items.talent.professionalField.translations', 'items.latestOffer'])
             ->withCount('items')
             ->latest()
             ->limit(5)
@@ -143,6 +143,23 @@ class WorkspaceService
                 'status_label' => EnumLabel::for($request->status, 'hiring_request_statuses'),
                 'items_count' => (int) $request->items_count,
                 'progress' => $this->hiringProgress($request),
+                'positions' => $request->items->map(function (HiringRequestItem $item): array {
+                    $field = $item->talent?->professionalField;
+
+                    return [
+                        'item_id' => $item->id,
+                        'job_title' => $item->jobTitle === null ? null : [
+                            'id' => $item->jobTitle->id,
+                            'name' => $item->jobTitle->name,
+                        ],
+                        'professional_field' => $field === null ? null : [
+                            'id' => $field->id,
+                            'slug' => $field->slug,
+                            'name' => $field->name,
+                        ],
+                        'work_mode' => $item->latestOffer?->work_mode?->value,
+                    ];
+                })->values(),
                 'created_at' => $request->created_at,
             ])->values();
 

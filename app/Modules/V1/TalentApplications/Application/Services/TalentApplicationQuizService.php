@@ -139,20 +139,22 @@ class TalentApplicationQuizService
         $this->expireDue((int) $application->id);
         $attempt = $application->quizAttempt()->first();
 
+        if ($attempt !== null) {
+            return $this->attemptSummary($attempt);
+        }
+
         return [
-            'status' => match (true) {
-                $attempt === null => 'not_started',
-                $attempt->submitted_at === null => 'in_progress',
-                $attempt->submitted_at->equalTo($attempt->expires_at) => 'expired',
-                default => 'submitted',
-            },
-            'started_at' => $attempt?->started_at,
-            'expires_at' => $attempt?->expires_at,
-            'submitted_at' => $attempt?->submitted_at,
+            'status' => 'not_started',
+            'questions_count' => min($this->questions($application)->count(), $this->settings->quiz_max_questions),
+            'duration_minutes' => $this->settings->quiz_duration_minutes,
+            'remaining_seconds' => null,
+            'started_at' => null,
+            'expires_at' => null,
+            'submitted_at' => null,
         ];
     }
 
-    public function attemptData(TalentApplicationQuizAttempt $attempt, bool $admin = false): array
+    private function attemptSummary(TalentApplicationQuizAttempt $attempt): array
     {
         return [
             'status' => match (true) {
@@ -160,9 +162,21 @@ class TalentApplicationQuizService
                 $attempt->submitted_at->equalTo($attempt->expires_at) => 'expired',
                 default => 'submitted',
             },
+            'questions_count' => count($attempt->questions),
+            'duration_minutes' => (int) $attempt->started_at->diffInMinutes($attempt->expires_at),
+            'remaining_seconds' => $attempt->submitted_at === null
+                ? max(0, $attempt->expires_at->timestamp - now()->timestamp)
+                : 0,
             'started_at' => $attempt->started_at,
             'expires_at' => $attempt->expires_at,
             'submitted_at' => $attempt->submitted_at,
+        ];
+    }
+
+    public function attemptData(TalentApplicationQuizAttempt $attempt, bool $admin = false): array
+    {
+        return [
+            ...$this->attemptSummary($attempt),
             'questions' => array_map(function (array $question) use ($attempt, $admin): array {
                 $answer = $attempt->answers[$question['id']] ?? null;
                 if (! $admin) {

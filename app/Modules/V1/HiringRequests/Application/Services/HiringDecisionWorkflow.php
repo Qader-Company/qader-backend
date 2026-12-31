@@ -17,7 +17,7 @@ class HiringDecisionWorkflow
     private const RELATIONS = [
         'hiringRequest.workspace.media', 'hiringRequest.workspace.industries.translations',
         'hiringRequest.workspace.city.translations', 'hiringRequest.workspace.country.translations',
-        'talent.user', 'talent.jobTitle', 'jobTitle',
+        'talent.user', 'talent.jobTitle', 'talent.expectedCurrency.translations', 'jobTitle',
         'latestOffer.currency.translations', 'latestOffer.sentByAdmin.user',
         'offers.currency.translations', 'offers.sentByAdmin.user', 'interview',
     ];
@@ -60,7 +60,7 @@ class HiringDecisionWorkflow
             if ($item->status !== HiringRequestItemStatusEnum::INTERVIEW || $item->decision_due_at === null || $item->{$decisionField} !== null) {
                 throw new ConflictHttpException(__('hiring.decision_not_allowed'));
             }
-            if (! $adminOverride && ($item->decision_due_at === null || now()->gt($item->decision_due_at))) {
+            if (! $adminOverride && $party === 'talent' && now()->gt($item->decision_due_at)) {
                 throw new ConflictHttpException(__('hiring.decision_deadline_expired'));
             }
             $item->update([

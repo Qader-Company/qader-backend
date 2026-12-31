@@ -29,6 +29,7 @@ class ClientHiringRequestService
         'workspace',
         'assignedAdmin.user',
         'items.talent.jobTitle',
+        'items.talent.expectedCurrency.translations',
         'items.contractType',
         'items.jobTitle',
         'items.latestOffer.currency.translations',
@@ -67,7 +68,12 @@ class ClientHiringRequestService
                 ]),
             ])
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
-            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where('reference', 'like', '%'.addcslashes($search, '%_\\').'%'))
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $query->where(fn (Builder $match) => $match
+                    ->where('reference', 'like', $like)
+                    ->orWhereHas('items.jobTitle', fn (Builder $title) => $title->where('name', 'like', $like)));
+            })
             ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
             ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
             ->latest()
@@ -279,7 +285,7 @@ class ClientHiringRequestService
                 'hiringRequest.workspace.industries.translations',
                 'hiringRequest.workspace.city.translations',
                 'hiringRequest.workspace.country.translations',
-                'talent.jobTitle', 'talent.user', 'jobTitle', 'contractType',
+                'talent.jobTitle', 'talent.user', 'talent.expectedCurrency.translations', 'jobTitle', 'contractType',
                 'latestOffer.currency.translations', 'latestOffer.sentByAdmin.user',
                 'offers.currency.translations', 'offers.sentByAdmin.user', 'interview', 'events.actor',
             ]);
