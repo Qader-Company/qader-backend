@@ -5,6 +5,7 @@ use App\Modules\V1\HiringRequests\Application\Services\HiringOfferExpirationServ
 use App\Modules\V1\Notifications\Application\Services\NotificationReminderService;
 use App\Modules\V1\Payments\Application\Services\ReconcilePendingPaymentsService;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
+use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQuizService;
 use App\Modules\V1\Trash\Application\Services\TrashService;
 use App\Support\Security\ApiKeyAccessEventPruner;
 use Illuminate\Foundation\Inspiring;
@@ -14,6 +15,11 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Schedule::call(fn () => app(TalentApplicationQuizService::class)->expireDue())
+    ->name('talent-quizzes:expire')
+    ->everyMinute()
+    ->withoutOverlapping();
 
 Schedule::call(fn () => app(InterviewStateSynchronizer::class)->synchronizeDue())
     ->name('talent-interviews:synchronize')

@@ -18,11 +18,13 @@ use App\Settings\PaidServicesSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\SeedsPaidServiceSettings;
 use Tests\TestCase;
 
 class TalentEvaluationReadTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsPaidServiceSettings;
 
     protected function setUp(): void
     {
@@ -33,6 +35,7 @@ class TalentEvaluationReadTest extends TestCase
 
     public function test_profile_exposes_evaluation_only_after_payment_without_embedding_the_evaluation(): void
     {
+        $this->seedPaidServiceSettings(['profile_expert_review_payment_required' => true]);
         [$user, $talent, $application] = $this->createEvaluatedTalent();
         Sanctum::actingAs($user, ['access', 'talent']);
 
@@ -67,6 +70,7 @@ class TalentEvaluationReadTest extends TestCase
 
     public function test_talent_can_read_the_dedicated_evaluation_after_payment(): void
     {
+        $this->seedPaidServiceSettings(['profile_expert_review_payment_required' => true]);
         [$user, $talent, $application] = $this->createEvaluatedTalent();
         Sanctum::actingAs($user, ['access', 'talent']);
         $this->recordPaidEvaluation($user, $talent, $application);
@@ -81,6 +85,7 @@ class TalentEvaluationReadTest extends TestCase
 
     public function test_rejected_evaluation_exposes_cv_review_and_the_admin_controlled_reapply_benefit(): void
     {
+        $this->seedPaidServiceSettings(['detailed_rejection_feedback_payment_required' => true]);
         [$user, $talent, $application] = $this->createEvaluatedTalent(TalentApplicationStatusEnum::REJECTED);
         $settings = app(PaidServicesSettings::class);
         $settings->detailed_rejection_feedback_skips_reapply_waiting_period = true;
@@ -104,6 +109,25 @@ class TalentEvaluationReadTest extends TestCase
         $newAttempt = app(CreateTalentApplicationUseCase::class)->execute($talent->load('user'));
         $this->assertNotSame($application->id, $newAttempt->id);
         $this->assertSame(TalentApplicationStatusEnum::SUBMITTED, $newAttempt->status);
+    }
+
+    public function test_free_rejection_feedback_is_accessible_without_a_purchase_or_early_reapplication(): void
+    {
+        $this->seedPaidServiceSettings(['detailed_rejection_feedback_skips_reapply_waiting_period' => true]);
+        [$user, $talent, $application] = $this->createEvaluatedTalent(TalentApplicationStatusEnum::REJECTED);
+        Sanctum::actingAs($user, ['access', 'talent']);
+
+        $this->getJson('/api/v1/talent/application')
+            ->assertOk()
+            ->assertJsonPath('data.evaluation_is_available', true)
+            ->assertJsonPath('data.evaluation_purchase.payment_required', false)
+            ->assertJsonPath('data.evaluation_purchase.is_purchased', false)
+            ->assertJsonPath('data.evaluation_purchase.skips_reapply_waiting_period', false)
+            ->assertJsonPath('data.can_reapply', false);
+        $this->getJson('/api/v1/talent/profile/evaluation')->assertOk();
+        $this->postJson("/api/v1/talent/applications/{$application->id}/evaluation/checkout")->assertConflict();
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertSame($application->id, app(CreateTalentApplicationUseCase::class)->execute($talent->load('user'))->id);
     }
 
     public function test_evaluation_endpoint_returns_not_found_until_an_evaluation_exists(): void

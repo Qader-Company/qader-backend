@@ -16,6 +16,8 @@ class PlatformSettingsInputFactory
         'talent_evaluation' => [
             'interview_slot_rejection_limit' => 'number',
             'confirmed_interview_reschedule_limit' => 'number',
+            'quiz_max_questions' => 'number',
+            'quiz_duration_minutes' => 'number',
         ],
         'trash' => [
             'retention_days' => 'number',
@@ -44,6 +46,9 @@ class PlatformSettingsInputFactory
             'detailed_rejection_feedback_skips_reapply_waiting_period' => 'checkbox',
             'profile_expert_review_price' => 'number',
             'profile_expert_review_currency' => 'text',
+            'qader_expert_opinion_payment_required' => 'checkbox',
+            'detailed_rejection_feedback_payment_required' => 'checkbox',
+            'profile_expert_review_payment_required' => 'checkbox',
         ],
     ];
 

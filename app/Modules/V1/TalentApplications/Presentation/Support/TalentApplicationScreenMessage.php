@@ -24,6 +24,7 @@ class TalentApplicationScreenMessage
             TalentApplicationScreenStateEnum::INTERVIEW_CONFIRMED => 'success',
 
             TalentApplicationScreenStateEnum::UNDER_REVIEW,
+            TalentApplicationScreenStateEnum::QUIZ_REQUIRED,
             TalentApplicationScreenStateEnum::INTERVIEW_SLOT_REQUIRED,
             TalentApplicationScreenStateEnum::INTERVIEW_IN_PROGRESS,
             TalentApplicationScreenStateEnum::INTERVIEW_COMPLETED => 'info',

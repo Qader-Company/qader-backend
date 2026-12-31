@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\V1\TalentApplications\Application\Services\AdminApplicationActor;
 use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQueryService;
+use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQuizService;
 use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationReviewWorkflow;
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\AssignTalentApplicationReviewerRequest;
 use App\Modules\V1\TalentApplications\Presentation\Http\Requests\ListAdminTalentApplicationsRequest;
@@ -180,6 +181,38 @@ class AdminTalentApplicationController extends Controller
             new AdminTalentApplicationResource($queries->findForDetails($application)),
             __('talents.review.application_rejected'),
         );
+    }
+
+    /**
+     * @bodyParam quiz_required boolean required Whether this application requires a quiz. Example: true
+     */
+    public function updateQuizRequirement(
+        Request $request,
+        int $application,
+        AdminApplicationActor $actors,
+        TalentApplicationQuizService $quiz,
+        TalentApplicationQueryService $queries,
+    ): JsonResponse {
+        $request->validate(['quiz_required' => ['required', 'boolean']]);
+        $actor = $actors->resolve($request->user());
+        $quiz->setRequirement($application, $actor, $request->boolean('quiz_required'));
+
+        $model = $queries->findForDetails($application);
+        $model->setAttribute('available_actions', $queries->availableActions($model, $request->user(), $actor));
+
+        return ApiResponse::updated(new AdminTalentApplicationResource($model));
+    }
+
+    public function showQuiz(int $application, TalentApplicationQueryService $queries, TalentApplicationQuizService $quiz): JsonResponse
+    {
+        $model = $queries->findForDetails($application);
+        $summary = $quiz->summary($model);
+        $attempt = $summary === null ? null : $model->quizAttempt()->first();
+
+        return ApiResponse::success([
+            'quiz_required' => $model->quiz_required,
+            'quiz' => $attempt === null ? $summary : $quiz->attemptData($attempt, admin: true),
+        ]);
     }
 
     public function scheduleInterview(

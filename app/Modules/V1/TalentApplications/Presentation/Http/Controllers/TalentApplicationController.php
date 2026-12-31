@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\V1\HiringRequests\Application\Services\TalentHiringProcessSummary;
 use App\Modules\V1\Payments\Domain\ValueObjects\PaidServiceEnum;
 use App\Modules\V1\TalentApplications\Application\Services\InterviewStateSynchronizer;
+use App\Modules\V1\TalentApplications\Application\Services\TalentApplicationQuizService;
 use App\Modules\V1\TalentApplications\Application\Services\TalentEvaluationAccessService;
 use App\Modules\V1\TalentApplications\Application\Services\TalentInterviewWorkflow;
 use App\Modules\V1\TalentApplications\Application\Services\TalentReviewFaqService;
@@ -27,6 +28,8 @@ class TalentApplicationController extends Controller
      * @response scenario="Application status" {"success":true,"data":{"id":1,"status":"under_review","status_label":"Under Review","application_status":"under_review","effective_status":"under_review","screen_state":"under_review","status_message":{"key":"under_review","type":"info","title":"Your Profile Is Being Reviewed","message":"A Qader reviewer has opened your application and is evaluating your profile. During this phase, you can’t update your profile information."},"submitted_at":"2026-10-19T08:45:00.000000Z","review_decided_at":null,"reapply_at":null,"can_reapply":false,"is_blacklisted":false,"profile_completion_at_submission":100,"snapshot_version":1,"snapshot_captured_at":"2026-10-19T08:45:00.000000Z","submitted_cv":{"id":10,"file_name":"ahmed-cv.pdf","download_url":"http://localhost:8000/api/v1/talent/profile/media/10/download"},"evaluation_is_available":false,"interview":null,"current_interview":null,"interview_history":[],"faqs":[]}}
      *
      * @responseField interview_required boolean Whether the application includes an interview stage.
+     * @responseField quiz_required boolean Whether the application includes a quiz.
+     * @responseField quiz object|null Quiz summary. Status is not_started, in_progress, submitted or expired.
      * @responseField status_message object Localized message for the current application screen state.
      * @responseField status_message.key string Stable key matching screen_state.
      * @responseField status_message.type string UI semantic type: info, success, warning, or error.
@@ -36,6 +39,7 @@ class TalentApplicationController extends Controller
      * @responseField evaluation_purchase.service string Paid service identifier.
      * @responseField evaluation_purchase.price object Current admin-configured amount and currency, available before checkout.
      * @responseField evaluation_purchase.is_purchased boolean Whether the authenticated talent has already purchased access.
+     * @responseField evaluation_purchase.payment_required boolean Whether payment is required for this service.
      * @responseField evaluation_purchase.includes_cv_review boolean Whether the paid report includes the CV review shown in the design.
      * @responseField evaluation_purchase.skips_reapply_waiting_period boolean Whether this service is configured to bypass the reapplication waiting period.
      * @responseField active_hiring_processes.value integer Total active hiring processes currently visible to the talent.
@@ -53,9 +57,11 @@ class TalentApplicationController extends Controller
         TalentEvaluationAccessService $evaluationAccess,
         PaidServicesSettings $paidServices,
         TalentHiringProcessSummary $hiringProcesses,
+        TalentApplicationQuizService $quiz,
     ): JsonResponse {
         $profile = $profiles->execute($request->user()->id);
         $application = $applications->execute($profile->id);
+        $quizSummary = $quiz->summary($application);
         $application->load([
             'media', 'blacklistEntry', 'interviews.slots',
         ]);
@@ -67,21 +73,24 @@ class TalentApplicationController extends Controller
         ]);
         $resource = new TalentApplicationResource($application);
         $data = $resource->resolve($request);
+        $data['quiz'] = $quizSummary;
         $evaluationStatus = $evaluationAccess->status($profile);
         $evaluationApplication = $evaluationAccess->evaluationApplication($profile);
         $evaluationService = $evaluationApplication === null
             ? null
             : $evaluationAccess->service($evaluationApplication);
         $skipsReapplyWaitingPeriod = $evaluationService === PaidServiceEnum::DETAILED_REJECTION_FEEDBACK
+            && ($evaluationStatus['payment_required'] || $evaluationStatus['is_purchased'])
             && $paidServices->detailed_rejection_feedback_skips_reapply_waiting_period;
         $data['evaluation_is_available'] = $evaluationStatus['can_view'];
-        if ($skipsReapplyWaitingPeriod && $evaluationStatus['can_view'] && ! $data['is_blacklisted']) {
+        if ($skipsReapplyWaitingPeriod && $evaluationStatus['is_purchased'] && ! $data['is_blacklisted'] && ! $application->hasPendingQuiz()) {
             $data['can_reapply'] = true;
         }
         $data['evaluation_purchase'] = $evaluationService === null ? null : [
             'service' => $evaluationService->value,
             'price' => $evaluationService->price($paidServices),
-            'is_purchased' => $evaluationStatus['can_view'],
+            'is_purchased' => $evaluationStatus['is_purchased'],
+            'payment_required' => $evaluationStatus['payment_required'],
             'includes_cv_review' => $evaluationService === PaidServiceEnum::DETAILED_REJECTION_FEEDBACK,
             'skips_reapply_waiting_period' => $skipsReapplyWaitingPeriod,
         ];

@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'quiz' => [
+        'not_required' => 'This application does not require a quiz.',
+        'requirement_not_editable' => 'The quiz can be enabled during profile review and its requirement cannot change after it starts.',
+        'no_questions' => 'There are no active quiz questions for this job title.',
+        'not_started' => 'Start the quiz before saving answers.',
+        'closed' => 'This quiz no longer accepts answers.',
+        'invalid_answer' => 'The answer is invalid.',
+        'complete_first' => 'Complete your quiz before proceeding.',
+    ],
     'resume_parsed' => 'Resume parsed successfully. Review the suggested data before saving.',
     'resume_parse_failed' => 'The resume could not be parsed. Check the file and try again.',
     'resume_parser_not_configured' => 'Resume parsing is not configured yet.',
@@ -15,6 +24,10 @@ return [
     'application' => [
         'not_submitted' => 'No application has been submitted yet.',
         'screen_messages' => [
+            'quiz_required' => [
+                'title' => 'Quiz required',
+                'message' => 'Complete the quiz to see the next step of your application.',
+            ],
             'under_review' => [
                 'title' => 'Your Profile Is Being Reviewed',
                 'message' => 'A Qader reviewer has opened your application and is evaluating your profile. During this phase, you can’t update your profile information.',

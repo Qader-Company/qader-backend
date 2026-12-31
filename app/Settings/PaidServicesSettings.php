@@ -20,6 +20,12 @@ class PaidServicesSettings extends Settings
 
     public string $profile_expert_review_currency;
 
+    public bool $qader_expert_opinion_payment_required = false;
+
+    public bool $detailed_rejection_feedback_payment_required = false;
+
+    public bool $profile_expert_review_payment_required = false;
+
     public static function group(): string
     {
         return 'paid_services';

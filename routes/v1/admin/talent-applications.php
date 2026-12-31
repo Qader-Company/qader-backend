@@ -3,7 +3,13 @@
 use App\Modules\V1\AccessControl\Domain\ValueObjects\AdminPermissionEnum;
 use App\Modules\V1\TalentApplications\Presentation\Http\Controllers\AdminTalentApplicationController;
 use App\Modules\V1\TalentApplications\Presentation\Http\Controllers\AdminTalentApplicationEnumController;
+use App\Modules\V1\TalentApplications\Presentation\Http\Controllers\AdminTalentQuizQuestionController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth:sanctum', 'abilities:access,admin', AdminPermissionEnum::TALENT_QUIZ_QUESTIONS_MANAGE->middleware()])
+    ->apiResource('quiz-questions', AdminTalentQuizQuestionController::class)
+    ->parameters(['quiz-questions' => 'quizQuestion'])
+    ->only(['index', 'show', 'store', 'update', 'destroy']);
 
 Route::middleware([
     'auth:sanctum',
@@ -55,6 +61,12 @@ Route::middleware(['auth:sanctum', 'abilities:access,admin'])
         Route::patch('{application}/interview-requirement', 'updateInterviewRequirement')
             ->whereNumber('application')
             ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->middleware());
+        Route::patch('{application}/quiz-requirement', 'updateQuizRequirement')
+            ->whereNumber('application')
+            ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->middleware());
+        Route::get('{application}/quiz', 'showQuiz')
+            ->whereNumber('application')
+            ->middleware(AdminPermissionEnum::TALENT_APPLICATIONS_VIEW->middleware());
         Route::post('{application}/reject', 'reject')
             ->whereNumber('application')
             ->middleware('permission:'.AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE->value.'|'.AdminPermissionEnum::INTERVIEWS_DECIDE->value);

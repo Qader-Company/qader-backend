@@ -15,13 +15,17 @@ class TalentApplicationResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $status = $this->status instanceof BackedEnum ? $this->status->value : $this->status;
-        $isBlacklisted = $this->blacklistEntry !== null && $this->blacklistEntry->removed_at === null;
-        $screenState = $this->screenState();
+        $quizPending = $this->resource->hasPendingQuiz();
+        $status = $quizPending
+            ? TalentApplicationStatusEnum::UNDER_REVIEW->value
+            : ($this->status instanceof BackedEnum ? $this->status->value : $this->status);
+        $isBlacklisted = ! $quizPending && $this->blacklistEntry !== null && $this->blacklistEntry->removed_at === null;
+        $screenState = $quizPending ? TalentApplicationScreenStateEnum::QUIZ_REQUIRED : $this->screenState();
 
         return [
             'id' => $this->id,
             'interview_required' => $this->interview_required,
+            'quiz_required' => $this->quiz_required,
             'status' => $status,
             'status_label' => EnumLabel::for($status, 'application_statuses'),
             'application_status' => $status,
@@ -29,12 +33,12 @@ class TalentApplicationResource extends JsonResource
             'screen_state' => $screenState->value,
             'status_message' => TalentApplicationScreenMessage::for($screenState),
             'submitted_at' => $this->submitted_at,
-            'review_decided_at' => $this->review_decided_at,
+            'review_decided_at' => $quizPending ? null : $this->review_decided_at,
             'rejected_stage' => $status === TalentApplicationStatusEnum::REJECTED->value
                 && $this->relationLoaded('interviews')
                     ? ($this->interviews->isEmpty() ? 'before_interview' : 'after_interview')
                     : null,
-            'reapply_at' => $this->reapply_at,
+            'reapply_at' => $quizPending ? null : $this->reapply_at,
             'can_reapply' => $status === TalentApplicationStatusEnum::REJECTED->value
                 && ! $isBlacklisted
                 && $this->reapply_at?->isPast() === true,
@@ -54,15 +58,15 @@ class TalentApplicationResource extends JsonResource
             ),
             'interview' => $this->whenLoaded(
                 'interview',
-                fn () => $this->interview ? new TalentInterviewResource($this->interview) : null,
+                fn () => ! $quizPending && $this->interview ? new TalentInterviewResource($this->interview) : null,
             ),
             'current_interview' => $this->whenLoaded(
                 'interview',
-                fn () => $this->interview ? new TalentInterviewResource($this->interview) : null,
+                fn () => ! $quizPending && $this->interview ? new TalentInterviewResource($this->interview) : null,
             ),
             'interview_history' => $this->whenLoaded(
                 'interviews',
-                fn () => TalentInterviewResource::collection($this->interviews),
+                fn () => $quizPending ? [] : TalentInterviewResource::collection($this->interviews),
             ),
         ];
     }

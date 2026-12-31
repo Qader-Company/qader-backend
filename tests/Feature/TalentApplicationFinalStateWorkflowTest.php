@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\CheckApiKey;
 use App\Modules\V1\AccessControl\Domain\Models\Role;
 use App\Modules\V1\Admins\Domain\Models\Admin;
+use App\Modules\V1\JobTitles\Domain\Models\JobTitle;
 use App\Modules\V1\TalentApplications\Application\Contracts\InterviewCalendarGatewayInterface;
 use App\Modules\V1\TalentApplications\Application\Data\CalendarMeetingData;
 use App\Modules\V1\TalentApplications\Application\Services\AdminInterviewWorkflow;
@@ -20,17 +21,84 @@ use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatu
 use App\Modules\V1\Talents\Domain\Models\Talent;
 use App\Modules\V1\Users\Domain\Models\User;
 use App\Modules\V1\Users\Domain\ValueObjects\PortalTypeEnum;
+use App\Settings\TalentEvaluationSettings;
 use Database\Seeders\AdminRoleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Tests\Support\SeedsPaidServiceSettings;
 use Tests\TestCase;
 
 class TalentApplicationFinalStateWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsPaidServiceSettings;
+
+    public function test_required_quiz_hides_admin_acceptance_until_the_single_attempt_expires(): void
+    {
+        $this->withoutMiddleware(CheckApiKey::class);
+        $this->seed([PermissionSeeder::class, AdminRoleSeeder::class]);
+        $admin = $this->createAdmin('quiz.reviewer@example.test');
+        [$talent, $application] = $this->createTalentApplication();
+        $title = JobTitle::query()->create(['name' => 'Quiz Developer', 'is_active' => true]);
+        $talent->update(['job_title_id' => $title->id]);
+        $this->seedPaidServiceSettings();
+        TalentEvaluationSettings::fake([
+            'interview_slot_rejection_limit' => 2,
+            'confirmed_interview_reschedule_limit' => 1,
+            'quiz_max_questions' => 20,
+            'quiz_duration_minutes' => 30,
+        ]);
+
+        Sanctum::actingAs($admin->user()->firstOrFail(), ['access', 'admin']);
+        $adminUrl = "/api/v1/admin/talent-applications/{$application->id}";
+        $question = $this->postJson('/api/v1/admin/talent-applications/quiz-questions', [
+            'job_title_id' => $title->id,
+            'type' => 'multiple_choice',
+            'prompt' => 'Select the first option.',
+            'options' => ['First', 'Second'],
+            'correct_option_index' => 0,
+        ])->assertCreated()->json('data.id');
+        $this->postJson($adminUrl.'/start-review')->assertOk();
+        $this->patchJson($adminUrl.'/quiz-requirement', ['quiz_required' => true])
+            ->assertOk()
+            ->assertJsonPath('data.quiz_required', true);
+        $this->patchJson($adminUrl.'/interview-requirement', ['interview_required' => false])->assertOk();
+        app(TalentApplicationReviewWorkflow::class)->saveEvaluation($application->id, ['technical_skills_rating' => 4], $admin);
+        $this->postJson($adminUrl.'/accept')->assertOk()->assertJsonPath('data.status', 'accepted');
+
+        Sanctum::actingAs($talent->user()->firstOrFail(), ['access', 'talent']);
+        $this->getJson('/api/v1/talent/onboarding/application')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'under_review')
+            ->assertJsonPath('data.screen_state', 'quiz_required');
+
+        $quizUrl = "/api/v1/talent/application/{$application->id}/quiz";
+        $this->freezeSecond();
+        $deadline = $this->postJson($quizUrl.'/start')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.questions')
+            ->assertJsonMissingPath('data.questions.0.correct_option_index')
+            ->assertJsonPath('data.expires_at', now()->addMinutes(30)->toISOString())
+            ->json('data.expires_at');
+        $this->postJson($quizUrl.'/start')->assertOk()->assertJsonPath('data.expires_at', $deadline);
+        $this->patchJson($quizUrl.'/answers', [
+            'answers' => [['question_id' => $question, 'value' => 0]],
+        ])->assertOk();
+        $this->travel(31)->minutes();
+        $this->getJson($quizUrl)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'expired')
+            ->assertJsonPath('data.questions.0.answer', 0);
+        $this->postJson($quizUrl.'/start')->assertOk()->assertJsonPath('data.status', 'expired');
+        $this->patchJson($quizUrl.'/answers', [
+            'answers' => [['question_id' => $question, 'value' => 1]],
+        ])->assertConflict();
+        $this->getJson('/api/v1/talent/onboarding/application')->assertOk()->assertJsonPath('data.status', 'accepted');
+        $this->assertDatabaseCount('talent_application_quiz_attempts', 1);
+    }
 
     public function test_reviewer_can_disable_interviews_and_accept_after_profile_evaluation(): void
     {

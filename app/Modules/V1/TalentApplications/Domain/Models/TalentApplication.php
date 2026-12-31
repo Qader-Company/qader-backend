@@ -5,6 +5,7 @@ namespace App\Modules\V1\TalentApplications\Domain\Models;
 use App\Modules\V1\Admins\Domain\Models\Admin;
 use App\Modules\V1\TalentApplications\Domain\ValueObjects\TalentApplicationStatusEnum;
 use App\Modules\V1\Talents\Domain\Models\Talent;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,12 +17,13 @@ class TalentApplication extends Model implements HasMedia
 {
     use InteractsWithMedia;
 
-    protected $attributes = ['interview_required' => true];
+    protected $attributes = ['interview_required' => true, 'quiz_required' => false];
 
     protected $fillable = [
         'talent_id',
         'status',
         'interview_required',
+        'quiz_required',
         'submitted_at',
         'submission_snapshot',
         'profile_completion_at_submission',
@@ -46,6 +48,7 @@ class TalentApplication extends Model implements HasMedia
             'snapshot_captured_at' => 'datetime',
             'status' => TalentApplicationStatusEnum::class,
             'interview_required' => 'boolean',
+            'quiz_required' => 'boolean',
             'review_decided_at' => 'datetime',
             'reapply_at' => 'datetime',
         ];
@@ -86,6 +89,30 @@ class TalentApplication extends Model implements HasMedia
     public function evaluation(): HasOne
     {
         return $this->hasOne(TalentEvaluation::class, 'application_id');
+    }
+
+    public function quizAttempt(): HasOne
+    {
+        return $this->hasOne(TalentApplicationQuizAttempt::class, 'application_id');
+    }
+
+    public function hasPendingQuiz(): bool
+    {
+        if (! $this->quiz_required) {
+            return false;
+        }
+
+        $attempt = $this->relationLoaded('quizAttempt') ? $this->quizAttempt : $this->quizAttempt()->first();
+
+        return $attempt === null || ($attempt->submitted_at === null && $attempt->expires_at->isFuture());
+    }
+
+    public function scopeQuizCleared(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $application) => $application
+            ->where('quiz_required', false)
+            ->orWhereHas('quizAttempt', fn (Builder $attempt) => $attempt->where(fn (Builder $completed) => $completed
+                ->whereNotNull('submitted_at')->orWhere('expires_at', '<=', now()))));
     }
 
     public function interview(): HasOne

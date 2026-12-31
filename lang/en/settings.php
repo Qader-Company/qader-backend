@@ -5,6 +5,11 @@ return [
     'invalid_group' => 'The selected settings group is invalid.',
     'at_least_one_value' => 'Provide at least one setting to update.',
     'labels' => [
+        'quiz_max_questions' => 'Quiz Maximum Questions',
+        'quiz_duration_minutes' => 'Quiz Duration (Minutes)',
+        'qader_expert_opinion_payment_required' => 'Require Payment for Qader Expert Opinion',
+        'detailed_rejection_feedback_payment_required' => 'Require Payment for Detailed Rejection Feedback',
+        'profile_expert_review_payment_required' => 'Require Payment for Profile Expert Review',
         'offer_response_duration_hours' => 'Offer Response Duration (Hours)',
         'post_interview_decision_duration_hours' => 'Post-Interview Decision Duration (Hours)',
         'talent_offer_no_response_limit' => 'Talent Offer No-Response Limit',

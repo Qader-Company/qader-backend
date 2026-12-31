@@ -50,6 +50,8 @@ class CreatePaymentCheckoutService
     /** @param array<string, int|null> $target @return array{payment: Payment, attempt: ?PaymentAttempt, session: ?CheckoutSessionData} */
     private function create(User $user, PaidServiceEnum $service, array $target): array
     {
+        abort_unless($service->paymentRequired($this->settings), 409, __('payments.payment_not_required'));
+
         $gateway = $this->gateways->default();
         $price = $service->price($this->settings);
         $purchaseKey = $this->purchaseKey($service, $target);

@@ -5,6 +5,7 @@ namespace App\Modules\V1\TalentApplications\Domain\ValueObjects;
 enum TalentApplicationScreenStateEnum: string
 {
     case UNDER_REVIEW = 'under_review';
+    case QUIZ_REQUIRED = 'quiz_required';
     case REJECTED = 'rejected';
     case INTERVIEW_SLOT_REQUIRED = 'interview_slot_required';
     case AWAITING_NEW_INTERVIEW_SLOTS = 'awaiting_new_interview_slots';

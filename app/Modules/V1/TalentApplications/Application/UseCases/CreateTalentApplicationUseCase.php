@@ -59,7 +59,7 @@ class CreateTalentApplicationUseCase
 
     private function canCreateAnotherAttempt(Talent $talent, TalentApplication $application): bool
     {
-        if ($application->status !== TalentApplicationStatusEnum::REJECTED) {
+        if ($application->status !== TalentApplicationStatusEnum::REJECTED || $application->hasPendingQuiz()) {
             return false;
         }
 

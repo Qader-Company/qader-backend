@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'payment_not_required' => 'Payment is not required for this service.',
     'gateway_not_configured' => 'Online payments are not configured yet.',
     'gateway_not_supported' => 'The selected payment gateway is not supported.',
     'invalid_webhook_signature' => 'The payment webhook signature is invalid.',

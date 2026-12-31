@@ -52,7 +52,9 @@ class TalentApplicationNotificationHandler
             return;
         }
 
-        $this->notifier->send([$application->talent?->user_id], $type, [], [], $application->id, null, $actorUserId);
+        if (! $application->hasPendingQuiz()) {
+            $this->notifier->send([$application->talent?->user_id], $type, [], [], $application->id, null, $actorUserId);
+        }
     }
 
     public function handleTalentAction(int $applicationId, string $action): void

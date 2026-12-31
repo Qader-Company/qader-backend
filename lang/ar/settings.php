@@ -5,6 +5,11 @@ return [
     'invalid_group' => 'مجموعة الإعدادات المحددة غير صالحة.',
     'at_least_one_value' => 'أرسل إعدادًا واحدًا على الأقل للتحديث.',
     'labels' => [
+        'quiz_max_questions' => 'الحد الأقصى لأسئلة الاختبار',
+        'quiz_duration_minutes' => 'مدة الاختبار بالدقائق',
+        'qader_expert_opinion_payment_required' => 'اشتراط الدفع لرأي خبير قادر',
+        'detailed_rejection_feedback_payment_required' => 'اشتراط الدفع لتقرير الرفض المفصل',
+        'profile_expert_review_payment_required' => 'اشتراط الدفع لمراجعة الملف',
         'offer_response_duration_hours' => 'مهلة الرد على العرض (بالساعات)',
         'post_interview_decision_duration_hours' => 'مهلة القرار بعد المقابلة (بالساعات)',
         'talent_offer_no_response_limit' => 'الحد الأقصى لعدم رد الموهبة على العروض',

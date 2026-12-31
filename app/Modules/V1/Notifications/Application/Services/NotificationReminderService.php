@@ -81,7 +81,9 @@ class NotificationReminderService
                     continue;
                 }
                 $suffix = $kind === 'before' ? 'reminder' : 'starting';
-                $this->notifier->send([$application->talent?->user_id], "talent_interview_{$suffix}", [], [], $application->id);
+                if (! $application->hasPendingQuiz()) {
+                    $this->notifier->send([$application->talent?->user_id], "talent_interview_{$suffix}", [], [], $application->id);
+                }
                 $this->notifier->send(
                     [$this->recipients->admin($application->assigned_admin_id), ...$slot->interview->admins->pluck('user_id')->all()],
                     "talent_interview_{$suffix}", ['talent_code' => $application->talent?->talent_code], [],

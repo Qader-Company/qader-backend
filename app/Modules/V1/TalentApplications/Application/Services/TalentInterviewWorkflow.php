@@ -30,6 +30,7 @@ class TalentInterviewWorkflow
         return DB::transaction(function () use ($talent, $slotId): Interview {
             $slot = InterviewSlot::query()->lockForUpdate()->findOrFail($slotId);
             [$application, $interview] = $this->lockOwnedInterview($talent, $slot->interview_id);
+            abort_if($application->hasPendingQuiz(), 409, __('talents.quiz.complete_first'));
 
             if (
                 $application->status !== TalentApplicationStatusEnum::INTERVIEW_REQUIRED
@@ -92,8 +93,10 @@ class TalentInterviewWorkflow
         return DB::transaction(function () use ($talent, $reason): Interview {
             $application = TalentApplication::query()
                 ->where('talent_id', $talent->id)
+                ->latest('id')
                 ->lockForUpdate()
                 ->firstOrFail();
+            abort_if($application->hasPendingQuiz(), 409, __('talents.quiz.complete_first'));
             $interview = Interview::query()
                 ->where('application_id', $application->id)
                 ->latest('round_number')
@@ -131,8 +134,10 @@ class TalentInterviewWorkflow
         return DB::transaction(function () use ($talent): Interview {
             $application = TalentApplication::query()
                 ->where('talent_id', $talent->id)
+                ->latest('id')
                 ->lockForUpdate()
                 ->firstOrFail();
+            abort_if($application->hasPendingQuiz(), 409, __('talents.quiz.complete_first'));
             $interview = Interview::query()
                 ->where('application_id', $application->id)
                 ->latest('round_number')

@@ -136,6 +136,7 @@ class TalentMarketplaceService
             'expert_opinion_is_available',
             $this->expertOpinionAccess->isAvailable($workspace, $talent),
         );
+        $talent->setAttribute('expert_opinion_is_purchased', $this->expertOpinionAccess->isPurchased($workspace, $talent));
 
         return $talent;
     }

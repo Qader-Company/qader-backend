@@ -8,6 +8,7 @@ return [
     ],
 
     'sections' => [
+        'talent-quiz-questions' => 'Talent quiz question bank',
         'access-control' => 'Access control',
         'admins' => 'Admins',
         'countries' => 'Countries',
@@ -116,6 +117,7 @@ return [
         'website-partners' => ['view' => 'View website partners', 'manage' => 'Manage website partners'],
         'website-testimonials' => ['view' => 'View website testimonials', 'manage' => 'Manage website testimonials'],
         'website-hiring-support-requests' => ['view' => 'View website hiring support requests'],
+        'talent-quiz-questions' => ['manage' => 'Manage talent quiz questions'],
         'trash' => ['view' => 'View trash', 'restore' => 'Restore deleted items', 'remove' => 'Remove items from trash'],
     ],
 

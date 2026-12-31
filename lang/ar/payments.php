@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'payment_not_required' => 'الدفع غير مطلوب لهذه الخدمة.',
     'gateway_not_configured' => 'الدفع الإلكتروني غير مُعد حاليًا.',
     'gateway_not_supported' => 'بوابة الدفع المحددة غير مدعومة.',
     'invalid_webhook_signature' => 'توقيع إشعار بوابة الدفع غير صحيح.',

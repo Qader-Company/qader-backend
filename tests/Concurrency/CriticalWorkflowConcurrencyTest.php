@@ -43,11 +43,13 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\Concerns\RunsConcurrentDatabaseActions;
 use Tests\MySqlConcurrencyTestCase;
+use Tests\Support\SeedsPaidServiceSettings;
 
 class CriticalWorkflowConcurrencyTest extends MySqlConcurrencyTestCase
 {
     use DatabaseMigrations;
     use RunsConcurrentDatabaseActions;
+    use SeedsPaidServiceSettings;
 
     public function test_only_one_terminal_offer_decision_wins(): void
     {
@@ -79,6 +81,7 @@ class CriticalWorkflowConcurrencyTest extends MySqlConcurrencyTestCase
 
     public function test_parallel_checkout_requests_create_one_payment_and_one_attempt(): void
     {
+        $this->seedPaidServiceSettings(['profile_expert_review_payment_required' => true]);
         [$user, $application] = $this->acceptedApplicationFixture();
 
         $results = $this->runConcurrently([

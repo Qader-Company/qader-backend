@@ -66,7 +66,8 @@ class TalentMarketplaceDetailsResource extends TalentMarketplaceCardResource
             'expert_opinion_purchase' => [
                 'service' => $service->value,
                 'price' => $service->price(app(PaidServicesSettings::class)),
-                'is_purchased' => (bool) ($this->expert_opinion_is_available ?? false),
+                'is_purchased' => (bool) ($this->expert_opinion_is_purchased ?? false),
+                'payment_required' => PaidServiceEnum::QADER_EXPERT_OPINION->paymentRequired(app(PaidServicesSettings::class)),
             ],
         ];
     }

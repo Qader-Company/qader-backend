@@ -34,12 +34,16 @@ class PlatformSettingsController extends Controller
     /**
      * @bodyParam interview_slot_rejection_limit integer Number of times a talent may reject all proposed interview slots. Example: 2
      * @bodyParam confirmed_interview_reschedule_limit integer Number of confirmed interview reschedules allowed for a talent. Example: 1
+     * @bodyParam quiz_max_questions integer Maximum questions drawn from the job title question bank. Example: 20
+     * @bodyParam quiz_duration_minutes integer Time limit from the start of the quiz. Example: 30
      */
     public function updateTalentEvaluation(Request $request, PlatformSettingsService $service): JsonResponse
     {
         return $this->update($request, $service, 'talent-evaluation', [
             'interview_slot_rejection_limit' => ['sometimes', 'integer', 'min:0'],
             'confirmed_interview_reschedule_limit' => ['sometimes', 'integer', 'min:0'],
+            'quiz_max_questions' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'quiz_duration_minutes' => ['sometimes', 'integer', 'min:1', 'max:1440'],
         ]);
     }
 
@@ -101,6 +105,9 @@ class PlatformSettingsController extends Controller
      * @bodyParam detailed_rejection_feedback_skips_reapply_waiting_period boolean Whether a paid detailed rejection report can bypass the reapplication waiting period. Example: false
      * @bodyParam profile_expert_review_price number Profile Expert Review price. Example: 10
      * @bodyParam profile_expert_review_currency string Active three-letter currency code. Example: USD
+     * @bodyParam qader_expert_opinion_payment_required boolean Whether the client must pay to view the expert opinion. Example: false
+     * @bodyParam detailed_rejection_feedback_payment_required boolean Whether the talent must pay to view the rejection report. Example: false
+     * @bodyParam profile_expert_review_payment_required boolean Whether the talent must pay to view the accepted profile report. Example: false
      */
     public function updatePaidServices(Request $request, PlatformSettingsService $service): JsonResponse
     {
@@ -114,6 +121,9 @@ class PlatformSettingsController extends Controller
             'detailed_rejection_feedback_skips_reapply_waiting_period' => ['sometimes', 'boolean'],
             'profile_expert_review_price' => ['sometimes', 'numeric', 'gt:0'],
             'profile_expert_review_currency' => ['sometimes', 'string', 'size:3', $currency],
+            'qader_expert_opinion_payment_required' => ['sometimes', 'boolean'],
+            'detailed_rejection_feedback_payment_required' => ['sometimes', 'boolean'],
+            'profile_expert_review_payment_required' => ['sometimes', 'boolean'],
         ]);
     }
 

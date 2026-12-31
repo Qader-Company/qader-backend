@@ -10,6 +10,11 @@ enum PaidServiceEnum: string
     case DETAILED_REJECTION_FEEDBACK = 'detailed_rejection_feedback';
     case PROFILE_EXPERT_REVIEW = 'profile_expert_review';
 
+    public function paymentRequired(PaidServicesSettings $settings): bool
+    {
+        return $settings->{$this->value.'_payment_required'};
+    }
+
     /** @return array{amount: string, currency: string} */
     public function price(PaidServicesSettings $settings): array
     {

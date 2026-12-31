@@ -30,11 +30,24 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\SeedsPaidServiceSettings;
 use Tests\TestCase;
 
 class PaymentFoundationTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsPaidServiceSettings;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seedPaidServiceSettings([
+            'profile_expert_review_payment_required' => true,
+            'detailed_rejection_feedback_payment_required' => true,
+            'qader_expert_opinion_payment_required' => true,
+        ]);
+    }
 
     public function test_reading_a_non_final_payment_reconciles_it_with_the_gateway(): void
     {

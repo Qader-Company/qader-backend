@@ -8,6 +8,7 @@ return [
     ],
 
     'sections' => [
+        'talent-quiz-questions' => 'بنك أسئلة اختبار المواهب',
         'access-control' => 'إدارة الصلاحيات',
         'admins' => 'المديرون',
         'countries' => 'الدول',
@@ -116,6 +117,7 @@ return [
         'website-partners' => ['view' => 'عرض شركاء الموقع', 'manage' => 'إدارة شركاء الموقع'],
         'website-testimonials' => ['view' => 'عرض آراء فريق الموقع', 'manage' => 'إدارة آراء فريق الموقع'],
         'website-hiring-support-requests' => ['view' => 'عرض طلبات دعم التوظيف من الموقع'],
+        'talent-quiz-questions' => ['manage' => 'إدارة أسئلة اختبار المواهب'],
         'trash' => ['view' => 'عرض المحذوفات', 'restore' => 'استعادة العناصر المحذوفة', 'remove' => 'إزالة العناصر من المحذوفات'],
     ],
 

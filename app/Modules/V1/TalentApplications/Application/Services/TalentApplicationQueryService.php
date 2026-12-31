@@ -140,6 +140,14 @@ class TalentApplicationQueryService
             }
         }
 
+        if (
+            $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)
+            && ($status === TalentApplicationStatusEnum::UNDER_REVIEW || $application->quiz_required)
+            && ! $application->quizAttempt()->exists()
+        ) {
+            $actions[] = 'update_quiz_requirement';
+        }
+
         if ($profileIsActive && $status->isInterviewStage() && $assignedToActor && $has(AdminPermissionEnum::TALENT_APPLICATIONS_DECIDE)) {
             $interview = $application->loadMissing('interview.slots')->interview;
 
