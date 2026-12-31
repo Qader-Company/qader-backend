@@ -17,11 +17,19 @@ class DocumentationQueryParameters extends GetFromFormRequest
         $parameters = parent::__invoke($endpointData, $routeRules);
 
         foreach ($parameters ?? [] as $name => $parameter) {
-            $parameters[$name]['example'] = DocumentationExamples::for(
+            $type = $parameter['type'] ?? '';
+            $example = DocumentationExamples::for(
                 $name,
                 $endpointData->route->uri(),
-                $parameter['type'] ?? null,
+                $type,
             );
+
+            if (($type === 'object' || str_ends_with($type, '[]')) && ! is_array($example)) {
+                $extractedExample = $parameter['example'] ?? null;
+                $example = is_array($extractedExample) ? $extractedExample : [];
+            }
+
+            $parameters[$name]['example'] = $example;
         }
 
         return $parameters;

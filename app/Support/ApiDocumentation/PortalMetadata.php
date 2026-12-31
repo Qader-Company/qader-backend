@@ -19,6 +19,13 @@ class PortalMetadata extends Strategy
         $isPublic = ($segments[2] ?? null) === 'public';
         $portal = $isPublic ? 'website' : ($isAuth ? ($isSharedAuth ? 'talent' : $segments[3]) : $segments[2]);
         $module = $isPublic ? ($segments[3] ?? 'general') : ($isAuth ? 'auth' : ($segments[3] ?? 'general'));
+        if (
+            ($portal === 'talent' && $module === 'application' && ($segments[5] ?? null) === 'quiz')
+            || ($portal === 'admin' && $module === 'talent-applications'
+                && (($segments[4] ?? null) === 'quiz-questions' || in_array($segments[5] ?? null, ['quiz', 'quiz-requirement'], true)))
+        ) {
+            $module = 'quizzes';
+        }
         if ($portal === 'client' && $module === '{workspace}' && ($segments[4] ?? null) === 'notifications') {
             $module = 'notifications';
         }

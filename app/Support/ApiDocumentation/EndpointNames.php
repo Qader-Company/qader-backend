@@ -95,6 +95,16 @@ class EndpointNames
         }
 
         if ($module === 'application') {
+            if (($parts[2] ?? null) === 'quiz') {
+                return match ($route->getActionMethod()) {
+                    'show' => 'Get Application Quiz',
+                    'start' => 'Start Application Quiz',
+                    'saveAnswers' => 'Save Quiz Answers',
+                    'submit' => 'Submit Application Quiz',
+                    default => Str::headline($route->getActionMethod()),
+                };
+            }
+
             return match ($route->getActionMethod()) {
                 'options' => 'List Talent Application Options',
                 'show' => 'Get Talent Application Status',
@@ -106,6 +116,17 @@ class EndpointNames
         }
 
         if ($module === 'talent-applications') {
+            if (($parts[1] ?? null) === 'quiz-questions') {
+                return match ($route->getActionMethod()) {
+                    'index' => 'List Quiz Questions',
+                    'show' => 'Get Quiz Question',
+                    'store' => 'Create Quiz Question',
+                    'update' => 'Update Quiz Question',
+                    'destroy' => 'Delete Quiz Question',
+                    default => Str::headline($route->getActionMethod()),
+                };
+            }
+
             return match ($route->getActionMethod()) {
                 'scopes' => 'List Talent Application Scopes',
                 'sortOptions' => 'List Talent Application Sort Options',
@@ -125,6 +146,8 @@ class EndpointNames
                 'assignReviewer' => 'Assign Talent Application Reviewer',
                 'startReview' => 'Start Talent Application Review',
                 'saveEvaluation' => 'Save Talent Evaluation',
+                'updateQuizRequirement' => 'Update Application Quiz Requirement',
+                'showQuiz' => 'Get Application Quiz Attempt',
                 'reject' => 'Reject Talent Application',
                 'accept' => 'Accept Talent Application',
                 'scheduleInterview' => 'Schedule Talent Interview',
